@@ -52,7 +52,7 @@ export function buildFacade(tower, tex, uniforms, detail = 2) {
     }
     if (detail >= 2) for (const u of [-F.half + 0.4, F.half - 0.4, ...(F.front ? [] : [0.2])]) { const [x, z] = P(u, 0.1); pipes.push(x, z); }
     // Tall fins that run the full height between the window bays, as on the real block.
-    if (detail >= 1 && F.half > 10) for (const u of F.front ? [-12, -9.2, -2.8, 0, 2.8, 9.2, 12] : [-12, -6, 0, 6, 12]) box(u, (top + BASE) / 2 + 0.6, 0.2, 0.28, top - BASE + 1.2, 0.4, tower.tint);
+    if (detail >= 1 && F.half > 10) for (const u of F.front ? [-14.7, -9.5, -3.1, 3.1, 9.5, 14.7] : [-12, -6, 0, 6, 12]) box(u, (top + BASE) / 2 + 0.6, 0.2, 0.28, top - BASE + 1.2, 0.4, tower.tint);
     box(0, top + 0.5, -0.1, F.half * 2 + 0.2, 1, 0.2, tower.tint);                                // roof parapet
     box(0, BASE + 0.22, 0.03, F.half * 2 + 0.06, 0.5, 0.06, 0x8e8478);                             // dark plinth where rain splashes
   });
