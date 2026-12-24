@@ -116,7 +116,7 @@ async function boot() {
 
   // ---------- story ----------
   const castPacks = Object.fromEntries(await Promise.all(CAST_IDS.map(async (id) => [id, await loadCharacter(id)])));
-  const mission = new LaalBahi({ packs: castPacks, scene, world, places, tex, theme: THEME, player, hud, audio, input, state, sky: () => sky, save: () => persist() }, saved.mission);
+  const mission = new LaalBahi({ packs: { ...castPacks, wife: castPacks.wife || homePack }, scene, world, places, tex, theme: THEME, player, hud, audio, input, state, sky: () => sky, save: () => persist() }, saved.mission);
   // Street dressing keeps clear of where the story's people stand and of the doors the player walks up to.
   for (const n of Object.values(mission.people)) if (!n.place) dressing.userData.clearAround(n.x, n.z, 4);
   for (const p of Object.values(places)) if (!p.indoor) { const [fx, fz] = p.toWorld(0, p.hd + 1.5); dressing.userData.clearAround(fx, fz, Math.max(3, p.hw + 1)); }
@@ -140,7 +140,8 @@ async function boot() {
   const resume = () => { input.clicked = false; state.paused = false; state.started = true; menu.hide(); audio.start(); audio.suspend(false); input.lockPointer(); document.body.classList.add('playing'); };
   const pause = () => { if (!state.started) return; input.pressedKeys.clear(); THEME.perf = `${Math.round(state.fps)} frames a second on ${QUALITY[settings.quality].name}`; state.paused = true; menu.show('pause'); audio.suspend(true); input.unlockPointer(); document.body.classList.remove('playing'); persist(); };
   const menu = new Menu(THEME, settings, {
-    play: () => { resume(); hud.toast(mission.active ? 'Raghu ka phone: "Bhai, neeche aa. Gate 3, chai stall. Teen raat ka hisaab hai."' : 'You are home. Take the lift or the stairs down, then follow the orange beam.'); },
+    play: () => { resume(); if (mission.night.due()) mission.night.start(); else hud.toast(mission.event ? 'Jhilmil ki Christmas abhi chal rahi hai. Raghu wait kar raha hai.' : mission.active ? 'Raghu ka phone: "Bhai, neeche aa. Gate 3, chai stall. Teen raat ka hisaab hai."' : 'You are home. Take the lift or the stairs down, then follow the orange beam.'); },
+    event: () => { resume(); mission.night.toggle(); }, eventItem: () => mission.night.item(),
     story: () => mission.toggle(), storyItem: () => mission.storyItem(),
     resume, settings: applySettings, tick: () => audio.tick(), rumble: () => input.rumble(0.6, 0.6, 180),
     reset: () => { mission.leaveInterior(); if (player.vehicle) player.exit(scene); player.place(world.spawn.x, world.spawn.z, world.spawn.h, world.spawn.y); resume(); },

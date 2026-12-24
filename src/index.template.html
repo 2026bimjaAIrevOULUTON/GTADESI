@@ -99,6 +99,10 @@ body.playing #watch.on { opacity: 1; }
 #watch circle { fill: var(--teal); stroke: none; }
 #watch.hot svg { stroke: #ff5a4a; }
 #watch.hot circle { fill: #ff5a4a; }
+body.scene #hud > div { visibility: hidden; }
+#watch.beat { top: auto; bottom: 24%; }
+#watch.beat svg { display: none; }
+#watch.beat div { width: 260px; height: 12px; }
 #watch div { width: 130px; height: 6px; border-radius: 3px; background: rgba(255, 255, 255, 0.18); overflow: hidden; }
 #watch i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, var(--teal), var(--saffron) 55%, #ff5a4a); }
 @media (max-width: 720px) { .map { width: 118px; height: 118px; } .street { font-size: 22px; } .task { top: auto; bottom: 150px; } .kmh b { font-size: 54px; } }

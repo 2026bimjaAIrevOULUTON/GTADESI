@@ -43,6 +43,7 @@ Pair the DualSense or DualShock 4 with your computer the usual way (Bluetooth or
 - Traffic that keeps left on the real roads, gives way at junctions, queues and honks, plus people walking the road edges and footpaths, and parked cars to take.
 - A full day and night cycle with shadows, lit windows and signs, street lamps, headlights, haze and three picture looks.
 - A story mission, "Laal Bahi" (The Red Ledger). Meet Raghu at the chai stall outside Gate 3, find out which flowers Mallika likes, win her over with honest and funny answers, then use her key to take the ledger from Club Jhilmil past its guards. Wrong flowers and cringe lines get you thrown out to try again. Two endings. Switch it off or replay it from the pause menu.
+- A dated night, "Jhilmil Ki Christmas". It opens by itself on 25 December and from the menu on any other day. Wear the Santa suit, get the party permit signed, bring down the snow in time with the music, find the one parcel that is not a present, and give a minute of silence as a gift. It leaves two keepsakes in the flat and changes nothing else in the story.
 - A delivery run to give you something to do: follow the beam, pick up the parcel, deliver it, get paid.
 - Sound made in the browser: engine, tyres, horns, footsteps, city hum and two radio stations of original generated music.
 - Settings and progress saved in the browser.
@@ -64,6 +65,7 @@ npm run dev          # http://localhost:5173, rebuilds on reload
 npm test             # unit tests for the map, roads, tower and collisions
 npm run test:browser # plays the built game in headless Chromium
 npm run test:mission # plays the story mission to both endings
+npm run test:christmas # plays the Christmas night to the end
 ```
 
 `index.html` is a build product that is committed on purpose, so the ZIP download works by double-click. Edit files in `src/`, then run `npm run build` and commit both.

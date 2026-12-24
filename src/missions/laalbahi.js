@@ -9,8 +9,9 @@ import { createCast, eyeLevel, hold } from '../entities/cast.js';
 import { buildPlace } from '../world/places.js';
 import { TalkPanel, StealthHud } from '../ui/talk.js';
 import { clamp } from '../core/math.js';
+import { Christmas } from './christmas.js';
 
-const PITCH = { player: 175, ravi: 230, shambhu: 135, masterji: 160, chhaya: 300, manjari: 285, titu: 110, lovely: 190, moth: 165 };
+const PITCH = { player: 175, ravi: 230, shambhu: 135, masterji: 160, chhaya: 300, manjari: 285, titu: 110, lovely: 190, moth: 165, wife: 270, inspector: 118 };
 const DARK = 14, DARK_AGAIN = 20;
 const fresh = () => ({ stage: 'meet', gate: false, tailor: false, flower: null, given: false, tries: 0, catches: 0, ending: null });
 
@@ -60,15 +61,18 @@ export class LaalBahi {
     this.bunches = Object.fromEntries(Object.entries(FLOWERS).map(([k, f]) => [k, bouquet(f.color, k)]));
     this.vase = bouquet(FLOWERS.genda.color, 'genda'); this.vase.scale.setScalar(1.3); this.vase.position.set(0.9, 1.05, -1.8); this.views.inn.group.add(this.vase);
     this.dress();
+    // A dated night borrows the cast, the club and the talk panel. While one runs, `event` is set and this mission waits untouched.
+    this.talks = TALKS; this.names = CAST; this.event = null; this.night = new Christmas(this, saved?.christmas);
   }
 
-  data() { return { on: this.on, s: this.s }; }
+  data() { return { on: this.on, s: this.s, christmas: this.night.data() }; }
   /** True while the mission owns the objective and the beam. */
-  get active() { return this.on && this.s.stage !== 'done'; }
+  get active() { return !!this.event || (this.on && this.s.stage !== 'done'); }
   /** True while the player must stand still: talking, or passing through a door. */
-  get busy() { return !!(this.talk || this.trans); }
+  get busy() { return !!(this.talk || this.trans || this.event?.busy); }
   get where() { const p = this.g.player; return this.g.world.interiorAt(p.x, p.z, p.y); }
   toggle() {
+    if (this.event) { this.event.stop(); if (this.active) return; }          // back to where the ledger was left
     if (this.s.stage === 'done') { this.s = fresh(); this.on = true; } else this.on = !this.on;
     this.leaveInterior(); this.dress(); this.g.save();
   }
@@ -92,8 +96,8 @@ export class LaalBahi {
 
   // ---------- talking ----------
   say(name, at) {
-    const { g } = this, p = g.player, node = TALKS[name].start || TALKS[name][at];
-    this.talk = new Talk(TALKS[name], { at, on: (a) => this.act(a), vibe: (v) => this.feel(v) });
+    const { g } = this, p = g.player, node = this.talks[name][at] || this.talks[name].start;
+    this.talk = new Talk(this.talks[name], { at, on: (a) => this.act(a), vibe: (v) => this.feel(v) });
     const n = this.person(node.who);
     if (n) {
       // Step to a comfortable distance and face each other.
@@ -119,6 +123,7 @@ export class LaalBahi {
 
   /** Things the words set off. May return the name of the node to go to. */
   act(a) {
+    if (this.event) return this.event.act(a);
     const { g, s } = this, [verb, arg] = a.split(':');
     switch (verb) {
       case 'accept': g.state.cash += 500; g.audio.chime(true); this.setStage('ask'); break;
@@ -178,7 +183,8 @@ export class LaalBahi {
   // ---------- what the player can do here ----------
   /** The nearest thing to do, or null: { label, run }. */
   action() {
-    const { g, s } = this, { player: p, places: P } = g; if (this.busy || p.vehicle || !this.on) return null;
+    const { g, s } = this, { player: p, places: P } = g; if (this.busy || p.vehicle) return null;
+    const kept = this.night.keepsake(); if (kept || this.event) return kept || this.event.action(); if (!this.on) return null;
     const list = [], add = (x, z, r, label, run) => { const d = Math.hypot(x - p.x, z - p.z); if (d < r) list.push({ d, label, run }); };
     const local = (place, [lx, lz], r, label, run) => { const [x, z] = place.toWorld(lx, lz); add(x, z, r, label, run); };
     const chat = (id, name, talk, at, r = 2.4) => { const n = this.people[id]; add(n.x, n.z, r, `Baat karo: ${name}`, () => this.say(talk, at)); };
@@ -219,10 +225,11 @@ export class LaalBahi {
 
   // ---------- each step ----------
   update(dt, hit) {
-    const { g, s } = this, P = g.places; this.t += dt;
+    const { g, s } = this, P = g.places; this.t += dt; this.night.tick(dt);
     if (this.trans) { const T = this.trans; T.t += dt; if (T.fn && T.t > 0.32) { T.fn(); T.fn = null; } if (!T.fn && T.t > 0.32 + T.hold) { this.trans = null; this.watch.fade(false); } }
     else if (this.pending) { const k = this.pending; this.pending = null; this.say(k, 'start'); }
     else if (this.talk) this.stepTalk(dt, hit);
+    if (this.event) { this.event.update(dt, hit); return; }
     this.cool -= dt; this.dark -= dt;
     const here = this.where, inClub = here === P.club;
     if (inClub && !this.busy) this.sneak(dt);
@@ -242,7 +249,7 @@ export class LaalBahi {
     const node = talk.node, me = g.player.person, who = this.person(node.who);
     for (const q of Object.values(this.people)) { q.c.talking = q === who && this.panel.typing; if (q === who) { q.c.mood = node.mood || 'neutral'; q.c.pose = node.pose || 'rest'; q.c.lookAt(g.player.x, g.player.z); } }
     me.talking = node.who === 'player' && this.panel.typing; me.mood = 'amused';
-    this.panel.update(dt, talk, CAST, this.vibe === null ? null : { value: this.vibe, max: VIBE.max, pass: VIBE.pass }, g.input.usingPad);
+    this.panel.update(dt, talk, this.names, this.vibe === null ? null : { value: this.vibe, max: VIBE.max, pass: VIBE.pass }, g.input.usingPad);
     this.frameShot(who);
   }
   /** A head-and-shoulders shot of whoever is speaking, from beside the other person. */
@@ -292,6 +299,7 @@ export class LaalBahi {
   // ---------- objective ----------
   /** { text, targets: [{x, z}] } for the objective line, the beam and the map. */
   goal() {
+    if (this.event) return this.event.goal();
     const { g, s } = this, P = g.places, here = this.where, person = (id) => ({ x: this.people[id].x, z: this.people[id].z });
     const door = (p, lz = 1.4) => { const [x, z] = p.toWorld(0, lz); return { x, z }; };
     if (here === P.inn) return { text: s.stage === 'ask' && !s.given && !s.flower ? 'Mallika ke liye pehle phool lao' : 'Mallika se baat karo', targets: [] };
