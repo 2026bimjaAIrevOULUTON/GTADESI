@@ -48,7 +48,7 @@ ${table(['Old name', 'New name', 'Alias', 'Why the alias'], S.CAST.map((c) => [c
 
 ${S.CAST.map((c) => `### ${c.name}, "${c.alias}"
 
-${c.age}. ${c.role}. ${c.who}
+**Age ${c.age}. ${c.role}.** ${c.who}
 
 - **Wants:** ${c.wants} **Needs:** ${c.needs}
 - **Secret:** ${c.secret}
