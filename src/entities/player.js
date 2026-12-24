@@ -3,7 +3,7 @@ import { CastMember } from './cast.js';
 import { makePerson } from './rig.js';
 import { damp, lerpAngle, clamp } from '../core/math.js';
 
-const R = 0.32;
+const R = 0.32, HIP = new THREE.Vector3();
 
 export class Player {
   constructor(theme, world, pack = null) {
@@ -14,7 +14,7 @@ export class Player {
 
   /** moveX/moveY are stick values, camYaw is where the camera looks. first: seen through the hero's eyes, so turning is instant. */
   step(dt, a, hit, camYaw, first = false) {
-    if (this.vehicle) { this.stepSound = false; this.person.animate(dt, 0, 'sit'); return; }
+    if (this.vehicle) { this.stepSound = false; this.person.animate(dt, 0, 'sit'); this.settle(dt); return; }
     const len = Math.min(1, Math.hypot(a.moveX, a.moveY)), want = len > 0.05 ? (a.run ? 6.4 : 2.3 + 1.4 * Math.max(0, len - 0.6)) * len : 0;
     if (len > 0.05) {
       // Stick up means away from the camera.
@@ -39,10 +39,19 @@ export class Player {
   push(nx, nz, depth) { this.x += nx * depth; this.z += nz * depth; }
   sync() { this.group.position.set(this.x, this.y, this.z); this.group.rotation.y = this.h; }
 
+  /** A modelled character sits however its own clip sits: move the body so its hips rest on the seat. */
+  settle(dt) {
+    const hip = this.hipBone; if (!hip) return;
+    const g = this.group, [, sy, sz] = this.vehicle.T.seat; g.updateMatrixWorld(true);
+    HIP.setFromMatrixPosition(hip.matrixWorld); g.parent.worldToLocal(HIP);
+    const k = dt > 0 ? damp(12, dt) : 1; g.position.y += (sy - HIP.y) * k; g.position.z += (sz - HIP.z) * k;
+  }
   enter(v) {
     this.vehicle = v; v.driver = this; v.asleep = false;
     v.shell.add(this.group); const [sx, sy, sz] = v.T.seat;
     this.group.position.set(sx, sy - (this.person.sitHeight ?? 0.56), sz); this.group.rotation.set(0, 0, 0); this.group.scale.setScalar(this.person.look.height * 0.94);
+    if (this.person.pack && this.hipBone === undefined) { this.hipBone = null; this.group.traverse((o) => { if (!this.hipBone && o.isBone && /hips|pelvis/i.test(o.name)) this.hipBone = o; }); }
+    if (this.hipBone) { this.person.animate(0.5, 0, 'sit'); this.settle(0); }
   }
   exit(scene) {
     const v = this.vehicle; if (!v) return false;

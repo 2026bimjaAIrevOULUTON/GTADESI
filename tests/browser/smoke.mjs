@@ -42,6 +42,7 @@ const r = await p.evaluate(() => {
   // Then out to the car parked in front of the tower.
   const car = g.world.spawn.car; pl.place(car.x, car.z - 2.2, 0); g.step(5);
   g.step(1, 1 / 60, {}, { use: true }); out.inCar = !!pl.vehicle;
+  if (pl.vehicle) { g.step(30); const v = pl.vehicle, p = new g.THREE.Vector3(); let top = null; pl.group.traverse((o) => { if (o.isBone && /^head$/i.test(o.name)) top = o; }); pl.group.updateWorldMatrix(true, true); out.headroom = top ? v.y + v.T.h - top.getWorldPosition(p).y : 1; }
   g.step(60, 1 / 60, { throttle: 0, brake: 1, steer: 0 }); g.step(60, 1 / 60, { throttle: 0, brake: 0, steer: 0, handbrake: true });
   const road = g.world.map.nearestRoad(-250, -5, 80, 4); pl.vehicle.place(road.laneX, road.laneZ, road.heading); g.step(2);
   out.mainRoad = document.querySelector('#hud .street').textContent;
@@ -90,6 +91,7 @@ assert.deepEqual(r.door, ['Open the front door', false, 'Close the front door', 
 assert.ok(r.first.eye > 1.3 && r.first.eye < 1.8 && r.first.hidden && r.first.saved === 'first' && r.third, 'first person and back');
 assert.ok(Math.abs(r.liftY - 0.18) < 0.01, 'lift reaches the ground floor');
 assert.ok(r.inCar, 'player gets into the car');
+assert.ok(r.headroom > 0.05, `the driver sits inside the car, not on it (${r.headroom.toFixed(2)} m under the roof)`);
 assert.ok(r.kmh > 40, 'car accelerates');
 assert.ok(r.turnedRight, 'steering right turns right');
 assert.ok(r.stopped < 1 && r.gotOut, 'car stops and player gets out');
