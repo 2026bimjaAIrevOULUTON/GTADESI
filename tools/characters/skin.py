@@ -320,6 +320,8 @@ def paint_head(H, tone, lip, liner=0.75, brow=1.0, bindi=None, seed=3, stubble=N
         k = np.clip(hmk * 1.5 - st * 0.5, 0, 1)[..., None] * 0.96
         col = col * (1 - k) + np.array(hair_col, np.float32) * k
     rough = 0.6 + 0.03 * n3 + 0.03 * pore
+    if hair_mask is not None:  # painted scalp under the hair is matte, or it shines grey through the roots
+        rough = rough * (1 - k[..., 0]) + 0.95 * k[..., 0]
     if hasattr(H, "lm3"):
         nose = np.linalg.norm(H.P - H.lm3[4], axis=-1)
         fore = np.linalg.norm((H.P - H.lm3[9]) * [0.7, 1, 0.5], axis=-1)

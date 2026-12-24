@@ -371,6 +371,11 @@ def build(b):
     P = smooth_guides(P, h.get("smooth", 2))
     width = h.get("width", 0.026) * rng.uniform(0.75, 1.25, n)
     cp = np.where(layer < 0.45, 0, np.where(layer < 0.75, 1, np.where(layer < 0.92, 2, 3)))
+    if h.get("wispy", 0):  # along the hairline the cards are thin and sparse, so the edge shows strands and not a cut line
+        dl = roots[:, 1] - line(azimuth(roots, f["c"]))
+        fr = (dl < h["wispy"]) & (az < 1.6)
+        cp = np.where(fr, np.where(rng.random(n) < 0.6, 3, 2), cp)
+        width = np.where(fr, width * 0.75, width)
     V, NN, U, T, tri = ribbons(P, N, width, cp, 4, rng, h.get("taper", 0.5), h.get("twist", 0.25))
     s = P.shape[1]
     # occlusion: inner layers and roots are darker
