@@ -504,7 +504,8 @@ class Builder:
                     # normals are recomputed from the moved surface so smiles and blinks shade correctly
                     base = R.vertex_normals(p["v"], p["tri"])
                     prim["targets"] = [{"POSITION": g.sparse(p["morphs"][k], 1e-5), "NORMAL": g.sparse(R.vertex_normals(p["v"] + p["morphs"][k], p["tri"]) - base, 1e-3)} for k in use]
-                    mesh["weights"] = [0.0] * len(use)
+                    rest = self.spec.get("rest", {})  # a resting expression, e.g. a hint of a smile; loaders start from these weights
+                    mesh["weights"] = [float(rest.get(k, 0.0)) for k in use]
                     mesh["extras"] = {"targetNames": use}
             g.j["meshes"].append(mesh)
             nid = g.node(name=p["name"], mesh=len(g.j["meshes"]) - 1, skin=0)
