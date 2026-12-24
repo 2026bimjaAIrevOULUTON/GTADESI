@@ -99,6 +99,8 @@ export class Vehicle {
     add(G.body, M.paint(paint), true); add(G.trim, M.trim()); add(G.glass, M.glass());
     this.head = add(G.head, M.headOff()); this.tail = add(G.tail, M.tail());
     this.wheels = G.wheels.map(([x, z, front]) => { const w = new THREE.Mesh(G.wheel, M.wheel()); w.position.set(x, T.wr, z); w.castShadow = true; w.userData.front = front; g.add(w); return w; });
+    const blob = new THREE.Mesh(once('blobGeo', () => new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2)), once('blobMat', () => new THREE.MeshBasicMaterial({ map: tex.glow, color: 0x000000, transparent: true, opacity: 0.5, depthWrite: false })));
+    blob.scale.set(T.wid * 1.7, 1, T.len * 1.35); blob.position.y = 0.035; blob.renderOrder = 1; g.add(blob);
     this.beam = new THREE.Mesh(once('beamGeo', () => new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2).translate(0, 0, 0.5)), M.beam(tex.beam));
     this.beam.scale.set(T.wid * 2.6, 1, 13); this.beam.position.set(0, 0.06, T.len / 2 - 0.2); this.beam.visible = false; this.beam.renderOrder = 3; g.add(this.beam);
   }

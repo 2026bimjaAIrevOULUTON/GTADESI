@@ -19,11 +19,12 @@ export const BAY = 3.5, FLOOR = 3.3; // facade module
 export const roadAt = (i) => (i - N / 2) * PITCH;
 export const blockCentre = (b) => roadAt(b) + PITCH / 2;
 
+// S the home society with the walk-in tower
 // T towers, O offices, M market, P park, F fuel and parking, C construction
 export const PLAN = [
   'TOMTT',
   'MMPOM',
-  'TMOMF',
+  'TMSMF',
   'OFMTO',
   'TTMCT',
 ];
@@ -39,7 +40,7 @@ export function groundAt(x, z) {
 export function createLayout(seed = 7601) {
   const R = rng(seed);
   const grid = new ColliderGrid();
-  const L = { grid, blocks: [], buildings: [], trees: [], lamps: [], poles: [], parked: [], stalls: [], billboards: [], walls: [], tanks: [], pillars: [], benches: [], canopies: [], cranes: [], signals: [] };
+  const L = { grid, blocks: [], buildings: [], trees: [], lamps: [], poles: [], parked: [], stalls: [], billboards: [], walls: [], tanks: [], pillars: [], benches: [], canopies: [], cranes: [], signals: [], footprints: [], gates: [] };
 
   const building = (b) => {
     L.buildings.push({ y: KERB, seed: R.int(0, 1e6), ...b });
@@ -64,6 +65,19 @@ export function createLayout(seed = 7601) {
         wall(cx - LOT, cz + s * (LOT + g) / 2, 0.3, LOT - g); wall(cx + LOT, cz + s * (LOT + g) / 2, 0.3, LOT - g);
       }
       for (const [x, z] of [[-3.5, -3.5], [3.5, 3.5], [-3.5, 3.5], [3.5, -3.5]]) tree(cx + x, cz + z, 0.8);
+    } else if (type === 'S') {
+      // The home society: the walk-in tower at the back, a gated compound, garden and parking in front.
+      L.towerPose = { x: cx, z: cz - 13, heading: 0 };
+      L.footprints.push({ x: cx, z: cz - 13, w: 30, d: 18 });
+      const gate = 3.6;
+      wall(cx, cz - LOT, LOT * 2, 0.3, 2); wall(cx - LOT, cz, 0.3, LOT * 2, 2); wall(cx + LOT, cz, 0.3, LOT * 2, 2);
+      for (const s of [-1, 1]) wall(cx + s * (LOT + gate) / 2, cz + LOT, LOT - gate, 0.3, 2);
+      wall(cx + gate + 1.6, cz + LOT - 1.8, 2.2, 2.2, 2.6, 'cabin');
+      L.gates.push({ x: cx, z: cz + LOT, half: gate, label: 'GATE 3' });
+      for (const [tx, tz] of [[-22, 4], [-22, 12], [-22, 20], [-14, 24], [20, 2], [22, 10], [22, 18], [14, 24], [-10, 14], [10, 14]]) tree(cx + tx, cz + tz, 0.9);
+      for (const bz of [8, 18]) { L.benches.push({ x: cx - 6, z: cz + bz, r: Math.PI / 2 }); L.benches.push({ x: cx + 6, z: cz + bz, r: -Math.PI / 2 }); }
+      for (let i = 0; i < 4; i++) L.parked.push({ x: cx - 12 + i * 3.1, z: cz + 2.6, h: Math.PI, lot: true });
+      L.drive = { x: cx, z0: cz - 1.5, z1: cz + LOT, w: 6.4, fore: { x: cx, z: cz + 1.6, w: 34, d: 7 } };
     } else if (type === 'O') {
       const w = BAY * R.int(8, 11), d = BAY * R.int(8, 11);
       building({ x: cx, z: cz, w, d, floors: R.int(4, 6), style: 'glass', tint: R.int(0, 7), podium: true });

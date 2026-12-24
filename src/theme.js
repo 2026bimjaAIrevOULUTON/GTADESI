@@ -9,6 +9,9 @@ export const THEME = {
   startHour: 17.5,
   minutesPerSecond: 1, // game minutes that pass per real second
 
+  // The walk-in home tower. The flat label is deliberately not a real address.
+  tower: { name: 'E', flatLabel: 'E-70X', tint: 0xd8c9ad },
+
   player: {
     skin: 0x9a6242, hair: 0x14100e, top: 0x9c2f22, sleeve: 0x9c2f22,
     legs: 0x1d2430, shoes: 0xe8e2d4, kurta: false, longHair: false,
