@@ -1,4 +1,4 @@
-// "Laal Bahi" (The Red Ledger): win over Manjari with the right flowers and an honest tongue, then use her key to
+// "Laal Bahi" (The Red Ledger): win over Mallika with the right flowers and an honest tongue, then use her key to
 // lift the ledger from Club Jhilmil. The words are in laalbahi.story.js, the places in places.js.
 import * as THREE from 'three';
 import { TALKS, CAST, FLOWERS, VIBE, BARKS } from './laalbahi.story.js';
@@ -144,7 +144,7 @@ export class LaalBahi {
   }
   finish(ending) {
     const { g, s } = this, kept = ending === 'kept'; s.ending = ending; g.state.cash += kept ? 2500 : 6000; this.setStage('done');
-    this.after = () => { g.audio.chime(true); g.input.rumble(0.5, 0.8, 300); g.hud.toast(kept ? 'Laal Bahi poori: zubaan nibhayi. ₹2,500, aur Ravi ko uska paisa.' : 'Laal Bahi poori: bahi bech di. ₹6,000. Ravi ka hisaab ab bhi khaali.', kept ? 'good' : ''); };
+    this.after = () => { g.audio.chime(true); g.input.rumble(0.5, 0.8, 300); g.hud.toast(kept ? 'Laal Bahi poori: zubaan nibhayi. ₹2,500, aur Raghu ko uska paisa.' : 'Laal Bahi poori: bahi bech di. ₹6,000. Raghu ka hisaab ab bhi khaali.', kept ? 'good' : ''); };
   }
 
   // ---------- doors ----------
@@ -185,19 +185,19 @@ export class LaalBahi {
     const here = this.where, st = s.stage;
     if (!here) {
       if (p.y > 3) return null;                                                      // up in the tower
-      chat('ravi', 'Ravi', st === 'meet' ? 'ravi' : st === 'done' ? (s.ending === 'kept' ? 'raviPaid' : 'raviUnpaid') : 'raviLater', 'start');
+      chat('ravi', 'Raghu', st === 'meet' ? 'ravi' : st === 'done' ? (s.ending === 'kept' ? 'raviPaid' : 'raviUnpaid') : 'raviLater', 'start');
       if (st !== 'meet' && st !== 'done') { chat('shambhu', 'Shambhu ji', s.gate ? 'shambhuLater' : 'shambhu', 'start'); chat('masterji', 'Masterji', s.tailor ? 'masterjiLater' : 'masterji', 'start', 2.6); }
       if (st === 'ask' && !s.given) add(...P.flowers.toWorld(0.7, 1.4), 2.3, 'Phool kharido', () => this.say('chhaya', 'start'));
-      if (st !== 'meet') local(P.shop, [0, 1.3], 1.8, 'Manjari Boutique mein jao', () => this.enterShop());
+      if (st !== 'meet') local(P.shop, [0, 1.3], 1.8, 'Mallika Boutique mein jao', () => this.enterShop());
       if (st === 'club') chat('titu', 'Titu', s.catches ? 'tituLater' : 'titu', 'start');
       if (st === 'deliver') chat('moth', 'Moth', 'sell', 'start');
     } else if (here === P.inn) {
-      const n = this.people.manjari; add(n.x, n.z, 2.7, 'Baat karo: Manjari', () => this.meetManjari());
+      const n = this.people.manjari; add(n.x, n.z, 2.7, 'Baat karo: Mallika', () => this.meetMallika());
       local(P.inn, [0, 3.2], 1.3, 'Baahar jao', () => this.exitTo('shop'));
     } else if (here === P.club) {
       if (st === 'inside') {
         if (this.cool <= 0) local(P.club, CLUB.board, 1.5, 'Light board: andhera karo', () => this.lightsOut());
-        if (!this.doorOpen) local(P.club, [CLUB.door[0], CLUB.door[1] + 0.5], 1.4, 'Manjari ki chaabi lagao', () => { this.setDoor(true); g.audio.door(); });
+        if (!this.doorOpen) local(P.club, [CLUB.door[0], CLUB.door[1] + 0.5], 1.4, 'Mallika ki chaabi lagao', () => { this.setDoor(true); g.audio.door(); });
         local(P.club, CLUB.desk, 1.5, 'Laal bahi uthao', () => this.takeBahi());
       }
       local(P.club, CLUB.exit, 1.4, 'Baahar niklo', () => this.leaveClub());
@@ -208,7 +208,7 @@ export class LaalBahi {
     if (this.s.stage === 'escape') this.through('', () => { this.stand(this.g.places.back, 0.6, 2.2); this.setStage('deliver'); this.pending = 'mothCall'; });
     else this.through('', () => { this.stand(this.g.places.back, 0.6, 2.2); this.setStage('club'); });
   }
-  meetManjari() {
+  meetMallika() {
     const { s } = this, st = s.stage;
     if (st === 'done') return this.say(s.ending === 'kept' ? 'manjariKept' : 'manjariSold', 'start');
     if (st === 'deliver') return this.say('deliver', 'start');
@@ -294,17 +294,17 @@ export class LaalBahi {
   goal() {
     const { g, s } = this, P = g.places, here = this.where, person = (id) => ({ x: this.people[id].x, z: this.people[id].z });
     const door = (p, lz = 1.4) => { const [x, z] = p.toWorld(0, lz); return { x, z }; };
-    if (here === P.inn) return { text: s.stage === 'ask' && !s.given && !s.flower ? 'Manjari ke liye pehle phool lao' : 'Manjari se baat karo', targets: [] };
+    if (here === P.inn) return { text: s.stage === 'ask' && !s.given && !s.flower ? 'Mallika ke liye pehle phool lao' : 'Mallika se baat karo', targets: [] };
     if (here === P.club) return { text: s.stage === 'escape' ? 'Bahi leke chupke se baahar niklo' : this.doorOpen ? 'Office mein laal bahi uthao' : this.dark > 0 ? 'Guard board pe gaya. Office ki taraf chalo' : 'Light board se andhera karo, phir office', targets: [] };
-    if (s.stage === 'meet') return { text: 'Ravi se milo, Gate 3 ki chai stall pe', targets: [person('ravi')] };
+    if (s.stage === 'meet') return { text: 'Raghu se milo, Gate 3 ki chai stall pe', targets: [person('ravi')] };
     if (s.stage === 'ask') {
-      if (s.given) return { text: 'Manjari ko phir se manao', targets: [door(P.shop)] };
-      if (s.flower) return { text: `Manjari ko ${FLOWERS[s.flower].name} do`, targets: [door(P.shop)] };
+      if (s.given) return { text: 'Mallika ko phir se manao', targets: [door(P.shop)] };
+      if (s.flower) return { text: `Mallika ko ${FLOWERS[s.flower].name} do`, targets: [door(P.shop)] };
       const t = []; if (!s.gate) t.push(person('shambhu')); if (!s.tailor) t.push(person('masterji'));
-      return t.length ? { text: `Pata karo Manjari ko kaunsa phool pasand hai · ${2 - t.length}/2`, targets: [...t, door(P.flowers)] } : { text: 'Sahi phool kharido', targets: [door(P.flowers)] };
+      return t.length ? { text: `Pata karo Mallika ko kaunsa phool pasand hai · ${2 - t.length}/2`, targets: [...t, door(P.flowers)] } : { text: 'Sahi phool kharido', targets: [door(P.flowers)] };
     }
     if (s.stage === 'club') return { text: 'Club Jhilmil ke peeche Titu se milo', targets: [door(P.back, 2)] };
-    return { text: 'Bahi Manjari ko do, ya Moth ko becho', targets: [door(P.shop), person('moth')] };
+    return { text: 'Bahi Mallika ko do, ya Moth ko becho', targets: [door(P.shop), person('moth')] };
   }
 }
 

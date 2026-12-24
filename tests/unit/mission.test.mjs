@@ -24,16 +24,16 @@ test('every line has a speaker and every branch leads somewhere', () => {
     assert.deepEqual(Object.keys(nodes).filter((k) => !seen.has(k)), [], `${name}: nodes nobody can reach`);
   }
   for (const m of JSON.stringify(TALKS).matchAll(/\{(\w+)\}/g)) assert.ok(THEME.names[m[1]], `no name for ${m[0]}`);
-  for (const k of Object.keys(FLOWERS)) assert.ok(TALKS[k], `Manjari has nothing to say about ${k}`);
+  for (const k of Object.keys(FLOWERS)) assert.ok(TALKS[k], `Mallika has nothing to say about ${k}`);
 });
 
-/** Plays Manjari's interview, choosing by a rule, and returns the final mood and the node it was judged from. */
+/** Plays Mallika's interview, choosing by a rule, and returns the final mood and the node it was judged from. */
 function interview(choose) {
   let v = VIBE.start, judged = null; const t = new Talk(TALKS.genda, { vibe: (d) => { v = Math.max(0, Math.min(VIBE.max, v + d)); if (v <= 0) t.detour = 'cringe'; }, on: (a) => { if (a === 'judge') { judged = v >= VIBE.pass ? 'deal' : 'fail'; return judged; } if (a === 'fail') judged = 'fail'; return null; } });
   for (let i = 0; i < 80 && !t.over; i++) t.next(t.choices ? choose(t.choices) : 0);
   assert.ok(t.over); return judged;
 }
-test('honest answers win Manjari over, cringe does not', () => {
+test('honest answers win Mallika over, cringe does not', () => {
   const by = (f) => (c) => c.map((q, i) => [f(q.vibe ?? 0), i]).sort((a, b) => b[0] - a[0])[0][1];
   assert.equal(interview(by((v) => v)), 'deal');
   assert.equal(interview(by((v) => -v)), 'fail');

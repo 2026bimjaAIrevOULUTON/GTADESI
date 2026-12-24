@@ -41,7 +41,7 @@ Pair the DualSense or DualShock 4 with your computer the usual way (Bluetooth or
 - Five vehicles to drive: hatchback, sedan, SUV, auto and city bus, with handbrake slides, collisions and controller vibration.
 - Traffic that keeps left on the real roads, gives way at junctions, queues and honks, plus people walking the road edges and footpaths, and parked cars to take.
 - A full day and night cycle with shadows, lit windows and signs, street lamps, headlights, haze and three picture looks.
-- A story mission, "Laal Bahi" (The Red Ledger). Meet Ravi at the chai stall outside Gate 3, find out which flowers Manjari likes, win her over with honest and funny answers, then use her key to take the ledger from Club Jhilmil past its guards. Wrong flowers and cringe lines get you thrown out to try again. Two endings. Switch it off or replay it from the pause menu.
+- A story mission, "Laal Bahi" (The Red Ledger). Meet Raghu at the chai stall outside Gate 3, find out which flowers Mallika likes, win her over with honest and funny answers, then use her key to take the ledger from Club Jhilmil past its guards. Wrong flowers and cringe lines get you thrown out to try again. Two endings. Switch it off or replay it from the pause menu.
 - A delivery run to give you something to do: follow the beam, pick up the parcel, deliver it, get paid.
 - Sound made in the browser: engine, tyres, horns, footsteps, city hum and two radio stations of original generated music.
 - Settings and progress saved in the browser.

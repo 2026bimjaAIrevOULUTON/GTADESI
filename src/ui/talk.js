@@ -20,7 +20,7 @@ export class TalkPanel {
     const ch = this.typing ? null : talk.choices, lk = ch ? `${key}:${talk.pick}` : '';
     if (lk !== this.listKey) { this.listKey = lk; this.list.replaceChildren(...(ch || []).map((c, i) => { const b = el('div', 'choice' + (i === talk.pick ? ' sel' : '')); const n = el('b', ''); n.textContent = i + 1; const s = el('span', ''); s.textContent = this.fill(c.text); b.append(n, s); return b; })); }
     const hint = this.typing ? '' : ch ? (pad ? '✕ bolo' : 'Enter bolo · W S chuno') : pad ? '✕ aage' : 'Enter aage'; if (this.more.textContent !== hint) this.more.textContent = hint;
-    const mk = vibe ? `${vibe.value}/${vibe.max}` : ''; if (mk !== this.meterKey) { this.meterKey = mk; this.meter.innerHTML = vibe ? `<span>Manjari ka mood</span>${Array.from({ length: vibe.max }, (_, i) => `<i class="${i < vibe.value ? 'on' : ''}${i === vibe.pass - 1 ? ' pass' : ''}">${MARIGOLD}</i>`).join('')}` : ''; }
+    const mk = vibe ? `${vibe.value}/${vibe.max}` : ''; if (mk !== this.meterKey) { this.meterKey = mk; this.meter.innerHTML = vibe ? `<span>Mallika ka mood</span>${Array.from({ length: vibe.max }, (_, i) => `<i class="${i < vibe.value ? 'on' : ''}${i === vibe.pass - 1 ? ' pass' : ''}">${MARIGOLD}</i>`).join('')}` : ''; }
     this.root.classList.add('on');
   }
   hide() { this.root.classList.remove('on'); this.key = null; }

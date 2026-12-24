@@ -21,7 +21,7 @@ export function makePlaces() {
   chai.box(-0.6, 1, 0, 0.34, 0.3, 0.34, 0x9aa1a6, { solid: false }).box(0.1, 1, 0.1, 0.5, 0.04, 0.3, 0x6b4a2f, { solid: false });
   for (let i = 0; i < 5; i++) chai.box(-0.08 + i * 0.09, 1.04, 0.1, 0.05, 0.09, 0.05, 0xc58a4a, { solid: false });
   chai.box(0.8, 1, 0, 0.25, 0.4, 0.25, 0xf2c14e, { solid: false }).box(0, 2.08, 0.4, 0.12, 0.12, 0.12, 0xfff0c0, { mat: 'glow', solid: false });
-  chai.label(0, 0.5, 0.46, 0, 1, 2, 0.6, '#f2c14e', [['UDHAAR BAND HAI', 92, '#7a1f12'], ['(Ravi chhod ke)', 50, '#7a1f12']]);
+  chai.label(0, 0.5, 0.46, 0, 1, 2, 0.6, '#f2c14e', [['UDHAAR BAND HAI', 92, '#7a1f12'], ['(Raghu chhod ke)', 50, '#7a1f12']]);
 
   chai.light(0, 2.1, 1.1, 0xffd9a0, 9, 11);
 
@@ -39,19 +39,19 @@ export function makePlaces() {
 
   flowers.light(0, 1.9, 2.2, 0xffd9a0, 9, 12);
 
-  // ---------- Manjari's boutique: the front ----------
+  // ---------- Mallika's boutique: the front ----------
   const front = (name, x, w, wall, trim) => {
     const p = new Place({ name, ...plot(x, 1.05), hw: w / 2, hd: 0.95 });
     p.box(0, 0, -0.1, w, 3.7, 1.5, wall).box(0, 3.7, 0, w + 0.3, 0.16, 1.9, trim, { solid: false, bottom: true });
     return p;
   };
-  const shop = front('Manjari Boutique', -256, 7, 0x6b1a2a, 0xc9a13b);
+  const shop = front('Mallika Boutique', -256, 7, 0x6b1a2a, 0xc9a13b);
   shop.box(0, 0, 0.67, 1.25, 2.4, 0.06, 0x3a2016, { solid: false, mat: 'wood' }).box(0.45, 1.05, 0.72, 0.06, 0.3, 0.06, 0xc9a13b, { solid: false });
   for (const s of [-1, 1]) {
     shop.box(s * 2.1, 0.45, 0.665, 2.1, 1.95, 0.04, 0xa87038, { mat: 'glow', solid: false }).box(s * 2.1, 0.35, 0.72, 2.3, 0.1, 0.12, 0xc9a13b, { solid: false });
     [[0xb3122b, -0.62], [0x1f6f6a, 0], [0xd9a514, 0.62]].forEach(([c, o]) => { shop.box(s * 2.1 + o, 0.7, 0.7, 0.34, 1.2, 0.04, c, { solid: false, mat: 'glow' }).box(s * 2.1 + o, 0.7, 0.725, 0.34, 0.07, 0.03, 0xe8c25a, { solid: false, mat: 'glow' }); });
   }
-  shop.label(0, 3.12, 0.66, 0, 1, 6.4, 0.95, '#2a0a12', [['मंजरी', 116, '#ffd98a'], ['MANJARI BOUTIQUE', 74, '#ffd98a']]);
+  shop.label(0, 3.12, 0.66, 0, 1, 6.4, 0.95, '#2a0a12', [['मल्लिका', 116, '#ffd98a'], ['MALLIKA BOUTIQUE', 74, '#ffd98a']]);
   shop.light(0, 2.7, 2.2, 0xffd9a0, 14, 13);
   // Masterji's table beside it.
   const tailor = new Place({ name: 'Masterji', ...plot(-248.6, 1.3), hw: 1.4, hd: 1 });
@@ -67,7 +67,7 @@ export function makePlaces() {
   back.light(0, 2.6, 2.2, 0xff8ac8, 13, 13);
 
   // ---------- inside the boutique ----------
-  const inn = new Place({ name: 'Manjari Boutique', x: shop.x, z: shop.z, y: DEEP, heading: FACE, hw: 4.2, hd: 3.7, indoor: true, camera: 2.6 });
+  const inn = new Place({ name: 'Mallika Boutique', x: shop.x, z: shop.z, y: DEEP, heading: FACE, hw: 4.2, hd: 3.7, indoor: true, camera: 2.6 });
   shell(inn, 4, 3.5, 3.1, 0x7a2536, 0xe9d9b8, 'tile', 0xf3e3d0);
   inn.box(0, 0, 3.42, 1.2, 2.3, 0.1, 0x3a2016, { mat: 'wood' });
   inn.box(1.7, 0, -1.9, 2.6, 0.95, 0.7, 0x4a2a1c, { mat: 'wood' }).box(1.7, 0.95, -1.9, 2.7, 0.05, 0.8, 0xe8d9c0, { solid: false }).box(2.5, 1, -1.9, 0.3, 0.12, 0.3, 0xc9a13b, { solid: false });   // counter, brass bowl

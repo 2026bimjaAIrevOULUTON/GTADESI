@@ -1,4 +1,4 @@
-// Plays "Laal Bahi" from Ravi's stall to both endings in the built game. Run: npm run build && npm run test:mission
+// Plays "Laal Bahi" from Raghu's stall to both endings in the built game. Run: npm run build && npm run test:mission
 import { createRequire } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { dirname, join } from 'node:path';

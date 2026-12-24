@@ -9,14 +9,14 @@ export const THEME = {
   minutesPerSecond: 1, // game minutes that pass per real second
 
   // The two leads. Dialogue uses {player} and {wife}, so renaming them here renames them everywhere.
-  names: { player: 'Angad', wife: 'Sonakshi' },
+  names: { player: 'Arush', wife: 'Sukriti' },
 
   // The walk-in home tower. The flat label is deliberately not a real address.
   tower: { name: 'E', flatLabel: 'E-70X', tint: 0xd8c9ad },
 
   // Rigged models from the characters/ folder, by id (see characters/README.md). Where a file is missing,
   // the built-in figure is used. `player` is who you play, `home` waits in the flat, `street` are the walkers.
-  characters: { player: 'hero', home: { id: 'sonakshi', name: 'Sonakshi' }, street: [] },
+  characters: { player: 'hero', home: { id: 'sonakshi', name: 'Sukriti' }, street: [] },
 
   player: {
     skin: 0x9a6242, hair: 0x14100e, top: 0x9c2f22, sleeve: 0x9c2f22,

@@ -115,7 +115,7 @@ async function boot() {
   const resume = () => { state.paused = false; state.started = true; menu.hide(); audio.start(); audio.suspend(false); input.lockPointer(); document.body.classList.add('playing'); };
   const pause = () => { if (!state.started) return; state.paused = true; menu.show('pause'); audio.suspend(true); input.unlockPointer(); document.body.classList.remove('playing'); persist(); };
   const menu = new Menu(THEME, settings, {
-    play: () => { resume(); hud.toast(mission.active ? 'Ravi ka phone: "Bhai, neeche aa. Gate 3, chai stall. Teen raat ka hisaab hai."' : 'You are home. Take the lift or the stairs down, then follow the orange beam.'); },
+    play: () => { resume(); hud.toast(mission.active ? 'Raghu ka phone: "Bhai, neeche aa. Gate 3, chai stall. Teen raat ka hisaab hai."' : 'You are home. Take the lift or the stairs down, then follow the orange beam.'); },
     story: () => mission.toggle(), storyItem: () => mission.storyItem(),
     resume, settings: applySettings, tick: () => audio.tick(), rumble: () => input.rumble(0.6, 0.6, 180),
     reset: () => { mission.leaveInterior(); if (player.vehicle) player.exit(scene); player.place(world.spawn.x, world.spawn.z, world.spawn.h, world.spawn.y); resume(); },
