@@ -311,7 +311,7 @@ def paint_head(H, tone, lip, liner=0.75, brow=1.0, bindi=None, seed=3, stubble=N
     if stubble is not None:
         d = np.clip(stubble(H) , 0, 1)
         dots = np.clip(noise(H.h, H.w, 1.5, seed + 9) - 0.55, 0, 1)
-        k = d * (0.24 + 0.5 * dots)
+        k = np.clip(d * (0.24 + getattr(stubble, "dark", 0.0) + 0.5 * dots), 0, 0.92)
         col = col * (1 - k)[..., None] + np.array([34, 27, 26], np.float32) * k[..., None]
         height += dots * d * 0.5
     if hair_mask is not None:

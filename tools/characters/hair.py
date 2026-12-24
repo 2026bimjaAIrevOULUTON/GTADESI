@@ -76,8 +76,9 @@ def beard_mask(B, h):
         mo = np.exp(-((P[..., 1] - mid) / 0.0065) ** 4) * smoothstep(w + 0.004, w - 0.006, x) * (P[..., 2] > f["c"][2] + 0.05)
         side = smoothstep(w + 0.013, w + 0.003, x) * smoothstep(w - 0.007, w + 0.001, x) * smoothstep(L[61][1] + 0.006, L[61][1] - 0.004, P[..., 1]) * smoothstep(jaw, jaw + 0.015, P[..., 1])
         soul = np.exp(-(x / 0.006) ** 4) * smoothstep(L[17][1] + 0.002, L[17][1] - 0.004, P[..., 1])
-        out = h.get("jaw", 1.0) * m + h.get("moustache", 1.0) * mo + h.get("jaw", 1.0) * 0.6 * side + h.get("chin", 0.6) * soul * smoothstep(jaw - 0.01, jaw, P[..., 1])
+        out = h.get("jaw", 1.0) * m + h.get("moustache", 1.0) * mo + h.get("jaw", 1.0) * h.get("side", 0.6) * side + h.get("chin", 0.6) * soul * smoothstep(jaw - 0.01, jaw, P[..., 1])
         return np.clip(out * h.get("density", 0.6), 0, 1).astype(np.float32)
+    paint.dark = h.get("dark", 0.0)  # 0 is stubble, towards 0.5 a full dark beard
     return paint
 
 
@@ -338,7 +339,7 @@ def hair_weights(V, b, f, h, lv, ids):
 def build(b):
     B, h = b.B, dict(b.spec["hair"])
     if os.environ.get("CHAR_LOD") == "game":  # fewer, wider cards with fewer segments
-        h.update(cards=int(h.get("cards", 420) * 0.34), steps=13, width=h.get("width", 0.026) * 1.5, partCards=40, edgeCards=40)
+        h.update(cards=int(h.get("cards", 420) * 0.4), steps=16, width=h.get("width", 0.026) * 1.4, partCards=70, edgeCards=140)
     rng = np.random.default_rng(h.get("seed", 4))
     line, f = hairline(B, h)
     extra = [(p, n) for p, n in getattr(b, "cloth_points", [])]
