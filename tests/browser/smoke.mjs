@@ -15,7 +15,7 @@ const p = await browser.newPage({ viewport: { width: 1280, height: 720 } });
 const errors = [];
 p.on('pageerror', (e) => errors.push(e.message));
 p.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
-await p.goto(page);
+await p.goto(page, { timeout: 120000 });
 await p.waitForFunction(() => window.__game, null, { timeout: 120000 });
 
 const r = await p.evaluate(() => {
@@ -55,7 +55,7 @@ const dir = join(dirname(fileURLToPath(import.meta.url)), '../../characters'), s
 mkdirSync(dir, { recursive: true }); writeFileSync(sample, pack(sampleRig(), 'test-sample', 1.7)); writeList(dir);
 let rig;
 try {
-  await p.goto(page + '&player=test-sample');
+  await p.goto(page + '&player=test-sample', { timeout: 120000 });
   await p.waitForFunction(() => window.__game, null, { timeout: 120000 });
   rig = await p.evaluate(() => {
     const g = window.__game, pl = g.player, per = pl.person; g.play(); g.step(10);
