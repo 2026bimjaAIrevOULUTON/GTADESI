@@ -44,7 +44,7 @@ Pair the DualSense or DualShock 4 with your computer the usual way (Bluetooth or
 - Sound made in the browser: engine, tyres, horns, footsteps, city hum and two radio stations of original generated music.
 - Settings and progress saved in the browser.
 
-The open map has no tower letters or gate numbers. The walk-in tower stands on a placeholder plot (the west end of the block nearest Gate 3) until the real one is confirmed: move it in `src/world/site.js`. Gate numbers are in `tools/world/sector76.py`.
+The walk-in tower is block 10 on the plan, at its west end by Gate 3: its exact spot is in `src/world/site.js`. The open map has no gate numbers, so those are inferred and not yet confirmed: they are in `tools/world/sector76.py`.
 
 Not in yet: accounts, online and local co-op, story missions, shop interiors, traffic signals. Those come next.
 

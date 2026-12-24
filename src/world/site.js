@@ -1,6 +1,7 @@
 // Where the game's own pieces sit on the real Sector 76 map. Metres, x east, z south.
-// The open map has no tower letters, so these are placeholders until the real spot is confirmed:
-// change the numbers here and the walk-in tower, the start point and the parked car all move with them.
+// The home tower is block 10 on the plan (confirmed). The map draws that block as one long outline, so which
+// part of it holds the walk-in tower is still a choice: the west end, by Gate 3. Change the numbers here and
+// the tower, the start point and the parked car all move with them.
 // Gate numbers and shop points come with the map data (tools/world/sector76.py).
 export const SITE = {
   // Walk-in home tower: centre of its 30 m x 18 m footprint, and the way its front door and balconies face
