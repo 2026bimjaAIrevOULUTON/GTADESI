@@ -1,0 +1,452 @@
+"""Garments for each character, built from the spec's "outfit" list."""
+import numpy as np
+
+import cloth as C
+import mh
+import raster as R
+from body import smoothstep, top4
+
+
+def J(B, n):
+    return B.joint[B.names.index(n)]
+
+
+class Dress:
+    def __init__(self, b):
+        self.b, self.B = b, b.B
+        self.skin = C.Skin(b.B)
+        m = mh.base()
+        q = np.nonzero(m.faces("body"))[0]
+        self.tri = R.quads_to_tris(m.f[q])
+        # head island is never part of a garment
+        self.tri = self.tri[self.B.v[self.tri][:, :, 1].max(1) < J(self.B, "head")[1] - 0.01]
+        self.v = self.B.v
+        self.n = self.skin.n
+        b.covered = np.zeros(len(self.v), bool)
+        b.cloth_points = []
+        self.W = self.B.W
+        idx = lambda *k: [self.B.names.index(x) for x in k]
+        arms = [i for i, n in enumerate(self.B.names) if any(x in n for x in ("UpperArm", "LowerArm", "Hand", "Thumb", "Index", "Middle", "Ring", "Little"))]
+        self.arm = self.W[:, arms].sum(1)
+        self.fore = self.W[:, [i for i in arms if "UpperArm" not in self.B.names[i]]].sum(1)
+
+    def along(self, a, c, v=None):
+        """Signed distance along a bone, measured from its start."""
+        v = self.v if v is None else v
+        a, c = J(self.B, a), J(self.B, c)
+        d = (c - a) / np.linalg.norm(c - a)
+        return (v - a) @ d
+
+    def emit(self, name, mat, v, tri, uv, W=None, thick=0.0025, color=None, n=None, collide=False, vn=None):
+        n = R.vertex_normals(v, tri) if n is None else n
+        W = self.skin.weights(v, blur=tri) if W is None else W
+        if thick:
+            u, add, q = C.rim(v, n, tri, thick)
+            v = np.concatenate([v, add])
+            n = np.concatenate([n, n[u]])
+            uv = np.concatenate([uv, uv[u] + 0.002])
+            W = np.concatenate([W, W[u]])
+            if color is not None:
+                color = np.concatenate([color, color[u] * 0.8])
+            tri = np.concatenate([tri, q])
+        i, w = top4(W)
+        self.b.add(name, mat, v, n, uv, tri, i, w, color=color)
+        if collide:
+            self.b.cloth_points.append((v, n))
+
+    def material(self, name, color, kind, tile=None, rough=0.85, sheen=0.35, normal=1.0, spec=0.45, metal=0.0):
+        alb, nm = C.fabric(kind, seed=len(name))
+        c = np.clip(alb[..., None] * np.array(color, np.float32), 0, 255).astype(np.uint8)
+        m = self.b.mat(name, c, nm, roughness=rough, metal=metal, doubleSided=True, extras={"sheen": sheen, "spec": spec, "sheenColor": int("%02x%02x%02x" % tuple(int(min(255, x * 0.6 + 60)) for x in color), 16)})
+        self.b.g.j["materials"][m]["normalTexture"]["scale"] = normal
+        return m
+
+    def folds(self, v, n, amp, seed=0, freq=26, mask=None):
+        """Low-frequency cloth folds pushed along the normal."""
+        r = np.random.default_rng(seed)
+        f = np.zeros(len(v))
+        for _ in range(7):
+            d = r.normal(0, 1, 3) * [1, 0.55, 1]
+            d /= np.linalg.norm(d)
+            w = v @ d * freq * r.uniform(0.7, 2.0) + r.uniform(0, 6) + 1.2 * np.sin(v[:, 1] * freq * 0.6 + r.uniform(0, 6))
+            f += (1 - np.abs(np.sin(w))) ** 2.2
+        f = f / 7 - 0.28
+        return v + n * (f * amp * (1 if mask is None else mask))[:, None]
+
+    # ------------------------------------------------------------------
+    def leggings(self, o):
+        v = self.v
+        waist, ankle = o.get("waist", 1.035), o.get("ankle", 0.115)
+        s = np.minimum(waist - v[:, 1] - 0.006 * np.cos(np.arctan2(v[:, 0], v[:, 2])), v[:, 1] - ankle)
+        s = np.where(self.arm > 0.3, -0.05, s)
+        t, p, n = C.clip(self.tri, s, v, self.n)
+        t, p, n = C.subdivide(t, p, n)
+        q = C.smooth(p, t, 5, 0.5)
+        q = self.skin.push(q, np.full(len(q), 0.0028))
+        n = R.vertex_normals(q, t)
+        # bunching at the ankle, pull lines behind the knee and at the hip crease
+        y = q[:, 1]
+        k = 0.9 * smoothstep(ankle + 0.09, ankle, y) + 0.5 * np.exp(-((y - J(self.B, "leftLowerLeg")[1]) / 0.05) ** 2) + 0.3 * np.exp(-((y - J(self.B, "leftUpperLeg")[1]) / 0.05) ** 2)
+        q = q + n * (0.0022 * k * np.sin(y * 520 + 2 * np.sin(np.arctan2(q[:, 0] - np.sign(q[:, 0]) * 0.13, q[:, 2]) * 2)))[:, None]
+        # waistband ridge
+        q += n * (0.0014 * smoothstep(waist - 0.047, waist - 0.044, y))[:, None]
+        n = R.vertex_normals(q, t)
+        col = np.ones((len(q), 3))
+        col *= (1 - 0.35 * np.exp(-((y - (waist - 0.0455)) / 0.0018) ** 2))[:, None]
+        m = self.material("cloth_leggings", o["color"], "knit", rough=0.92, sheen=0.5, normal=0.45)
+        self.emit("leggings", m, q, t, C.tangent_uv(q, 0.09) * [1, 1], color=col, collide=False)
+        self.b.covered |= (s > 0.012)
+
+    def croptop(self, o):
+        v = self.v
+        x, y, z = v.T
+        lo, neck = o.get("low", 1.115), o.get("neck", 1.285)
+        front = z > J(self.B, "leftUpperArm")[2] - 0.0
+        ax = np.abs(x)
+        scoop = np.where(front, neck, neck + 0.02) + 3.2 * np.clip(ax - 0.045, 0, 0.1)
+        strap = np.minimum(0.118 - ax, ax - 0.02 + 10 * (scoop - y > 0))
+        arm = 0.128 + 0.25 * np.clip(1.25 - y, 0, 0.1) - ax
+        s = np.minimum.reduce([y - lo, scoop - y, arm + 0.0 * strap])
+        s = np.where(self.arm > 0.5, -0.03, s)
+        t, p = C.clip(self.tri, s, v)
+        t, p = C.subdivide(t, p)
+        q = C.smooth(p, t, 14, 0.5)
+        q = self.skin.push(q, np.full(len(q), 0.003))
+        q = C.smooth(q, t, 3, 0.5)
+        q = self.skin.push(q, np.full(len(q), 0.0026))
+        n = R.vertex_normals(q, t)
+        yy = q[:, 1]
+        q += n * (0.0012 * smoothstep(lo + 0.03, lo + 0.027, yy))[:, None]
+        col = np.ones((len(q), 3)) * (1 - 0.3 * np.exp(-((yy - (lo + 0.0285)) / 0.0016) ** 2))[:, None]
+        m = self.material("cloth_top", o["color"], "knit", rough=0.8, sheen=0.4, normal=0.35)
+        self.emit("top", m, q, t, C.tangent_uv(q, 0.08), color=col, collide=True)
+        self.b.covered |= s > 0.012
+
+    def shirt(self, o):
+        """Shirt with real folds. open: worn open at the front."""
+        B, v = self.B, self.v
+        x, y, z = v.T
+        hem, neck = o.get("hem", 0.84), J(B, "neck")[1]
+        ease = o.get("ease", 0.016)
+        sl = o.get("sleeve", 0.06)  # how far past the elbow
+        S = {s: self.along(f"{s}LowerArm", f"{s}Hand") for s in ("left", "right")}
+        side = np.where(x > 0, S["left"], S["right"])
+        on_arm = self.arm > 0.5
+        cz = J(B, "neck")[2]
+        # neckline: circle round the neck, lower at the front
+        nr = np.hypot(x / 0.072, (z - cz - 0.012) / 0.078)
+        plane = neck - 0.028 + 0.012 * np.clip((cz - z) / 0.05, -1, 1) - 0.02 * smoothstep(0.0, 0.09, z - cz)
+        neckf = np.maximum(plane - y, np.minimum((nr - 1) * 0.05, neck - 0.012 - y))
+        body = np.minimum(y - (hem - 0.02), neckf)
+        s = np.where(on_arm, sl - side, body)
+        s = np.where((y < hem + 0.1) & (self.arm > 0.02) & (np.abs(x) > 0.24), -0.05, s) if hem < 0.8 else s
+        t, p, a = C.clip(self.tri, s, v, self.arm[:, None])
+        t, p, a = C.subdivide(t, p, a)
+        a = a[:, 0]
+        q = C.smooth(p, t, 30, 0.6)
+        # hangs from chest and shoulder blades: below the bust the cloth falls straight
+        yy = q[:, 1]
+        down = smoothstep(1.2, hem, yy) * (1 - a)
+        q = self.skin.push(q, ease * (0.45 + 0.55 * smoothstep(1.36, 1.2, yy)) + a * 0.004 + down * o.get("flare", 0.014))
+        q = C.smooth(q, t, 14, 0.5)
+        q = self.skin.push(q, np.full(len(q), 0.007))
+        if o.get("sim", True):
+            import drape
+            q = drape.drape(self, q, t, pin=smoothstep(1.27, 1.33, q[:, 1]) * (1 - a), key=(self.b.spec["id"], "shirt"), frames=o.get("frames", 26))
+            q = self.skin.push(q, np.full(len(q), 0.004), 2)
+        n = R.vertex_normals(q, t)
+        waist = np.exp(-((q[:, 1] - 1.02) / 0.12) ** 2)
+        q = self.folds(q, n, o.get("folds", 0.007), seed=5, freq=24, mask=0.35 + 0.65 * np.maximum(waist, a))
+        q = self.skin.push(q, np.full(len(q), 0.004), 2)
+        if o.get("open"):
+            w0, w1 = o["open"]
+            cut = np.abs(q[:, 0]) - np.interp(q[:, 1], [hem, 1.05, 1.25, neck], [w1, (w0 + w1) / 2, w0, w0 * 1.02])
+            fld = np.where(q[:, 2] > 0.03, cut, 0.05)
+        else:
+            fld = np.full(len(q), 0.05)
+        # shirt-tail hem: longer front and back, higher at the side seams
+        ang = np.abs(np.arctan2(q[:, 0], q[:, 2] - 0.02))
+        fld = np.minimum(fld, np.where(a > 0.3, 0.05, q[:, 1] - hem - 0.022 * np.sin(ang) ** 4))
+        t, q, a = C.clip(t, fld, q, a[:, None])
+        a = a[:, 0]
+        q = C.smooth(q, t, 1, 0.3)
+        n = R.vertex_normals(q, t)
+        col = np.ones((len(q), 3))
+        m = self.material("cloth_shirt", o["color"], "weave", rough=0.88, sheen=o.get("sheen", 0.25), normal=0.4, spec=0.3)
+        uv = C.tangent_uv(q, 0.11)
+        self.emit("shirt", m, q, t, uv, color=col, thick=0.003, collide=True)
+        self.shirt_mesh = (q, t, n)
+        self.cuffs(m, q, t, a, o)
+        self.collar(m, q, t, o)
+        if o.get("buttons", True):
+            self.buttons(q, t, o)
+        deep = np.where(on_arm, sl - side, np.minimum(y - hem - 0.03, neckf)) > 0.02
+        if o.get("open"):
+            deep &= ~((z > 0.02) & (np.abs(x) < o["open"][1] + 0.05) & ~on_arm)
+        self.b.covered |= deep
+
+    def strip(self, name, m, path, prof, closed, W=None, uvs=0.11, thick=0.0):
+        """Sweep a 2D profile (out, up) list along a path. path: (n,3); frames from out/up arrays."""
+        P, O, U = path
+        k = len(prof)
+        V = np.concatenate([P + O * a[..., None] + U * b[..., None] for a, b in prof]) if isinstance(prof[0][0], np.ndarray) else np.concatenate([P + O * a + U * b for a, b in prof])
+        n = len(P)
+        g = np.arange(n * k).reshape(k, n)
+        j = np.arange(n) if closed else np.arange(n - 1)
+        j1 = (j + 1) % n
+        q = np.concatenate([np.concatenate([np.stack([g[i, j], g[i, j1], g[i + 1, j1]], 1), np.stack([g[i, j], g[i + 1, j1], g[i + 1, j]], 1)]) for i in range(k - 1)])
+        s = np.r_[0, np.cumsum(np.linalg.norm(np.diff(P, axis=0), axis=1))]
+        uv = np.stack([np.tile(s, k), np.repeat(np.arange(k) * 0.012, n)], 1) / uvs
+        W = self.skin.weights(V, blur=q) if W is None else W
+        self.emit(name, m, V, q, uv, W=W, thick=0, color=np.ones((len(V), 3)))
+        return V, q
+
+    def cuffs(self, m, q, t, a, o):
+        for s, sg in (("left", 1), ("right", -1)):
+            best = None
+            for l in C.loops(t):
+                if len(l) > 12 and a[l].mean() > 0.6 and np.sign(q[l][:, 0].mean()) == sg:
+                    best = l
+                    break
+            if best is None:
+                continue
+            P = resample(q[best], 48)
+            ax = J(self.B, f"{s}Hand") - J(self.B, f"{s}LowerArm")
+            ax /= np.linalg.norm(ax)
+            c = P.mean(0)
+            rad = P - c
+            rad -= ax * (rad @ ax)[:, None]
+            r = np.linalg.norm(rad, axis=1, keepdims=True)
+            O = rad / r
+            # settle the ring to a clean band square to the arm
+            P = c + O * (r * 0.4 + r.mean() * 0.6) - ax * 0.002
+            P = self.skin.push(P, np.full(len(P), 0.006))
+            U = np.tile(-ax, (len(P), 1))
+            h = o.get("cuff", 0.045)
+            wob = 0.0012 * np.sin(np.linspace(0, 2 * np.pi * 5, len(P)))[:, None]
+            P = P + O * wob
+            prof = [(-0.002, 0.004), (0.0005, -0.002), (0.0045, -0.002), (0.0065, 0.003), (0.0068, h * 0.5), (0.0062, h - 0.002), (0.0035, h), (0.0, h - 0.004)]
+            self.strip(f"cuff_{s}", m, (P, O, U), prof, True)
+
+    def collar(self, m, q, t, o):
+        B = self.B
+        cz = J(B, "neck")[2]
+        ny = J(B, "neck")[1]
+        w0 = o["open"][0] if o.get("open") else 0.0
+        p = q[np.unique(C.edges(t))]  # the neck edge of the shirt itself, sampled by angle
+        p = p[(np.hypot(p[:, 0], p[:, 2] - cz - 0.01) < 0.125) & (p[:, 1] > ny - 0.13)]
+        p = p[~((np.abs(p[:, 0]) < w0 + 0.004) & (p[:, 2] > cz + 0.03))]
+        an = np.arctan2(p[:, 0], -(p[:, 2] - cz - 0.01))  # 0 = back of the neck
+        bins = np.linspace(-np.pi, np.pi, 49)
+        k = np.digitize(an, bins)
+        P = np.array([p[k == i][np.argsort(-p[k == i][:, 1])[:4]].mean(0) for i in range(1, 49) if (k == i).any()])
+        P = resample(P, 56, closed=False)
+        for _ in range(5):
+            P = np.concatenate([P[:1], (P[:-2] + P[1:-1] * 2 + P[2:]) / 4, P[-1:]])
+        P = self.skin.push(P, np.full(len(P), 0.007))
+        c = np.array([0, 0, cz + 0.006])
+        O = P - c
+        O[:, 1] = 0
+        O /= np.linalg.norm(O, axis=1, keepdims=True)
+        U = np.tile([0, 1.0, 0], (len(P), 1))
+        s = np.linspace(-1, 1, len(P))
+        e = np.abs(s)
+        end = smoothstep(1.0, 0.86, e)                       # the collar runs out to nothing at the front edges
+        stand = 0.020 * end
+        fall = (0.030 + 0.008 * smoothstep(0.5, 0.9, e)) * end
+        spread = (0.010 + 0.008 * smoothstep(0.5, 0.9, e)) * end
+        one = np.ones(len(P))
+        prof = [(0.0 * one, -0.003 * one), (-0.002 * one, stand * 0.55), (-0.002 * one, stand), (0.002 * one, stand + 0.004), (0.007 * one, stand + 0.001),
+                (0.010 * one + spread * 0.35, stand - fall * 0.45), (0.010 * one + spread, stand - fall), (0.007 * one + spread, stand - fall - 0.001), (0.006 * one + spread * 0.3, stand - fall * 0.45)]
+        V, tri = self.strip("collar", m, (P, O, U), prof, False)
+
+    def buttons(self, q, t, o):
+        hem = o.get("hem", 0.84)
+        m = self.b.mat("button", factor=(0.012, 0.012, 0.014, 1), roughness=0.3)
+        w0, w1 = o.get("open", (0.0, 0.0))
+        front = q[:, 2] > 0.05
+        V, N, T = [], [], []
+        ys = np.arange(hem + 0.06, 1.30, 0.082)
+        n = R.vertex_normals(q, t)
+        for y in ys:
+            x = np.interp(y, [hem, 1.05, 1.25, 1.4], [w1, (w0 + w1) / 2, w0, w0]) + 0.011 if o.get("open") else 0.0
+            i = np.nonzero(front)[0][np.argmin(np.hypot(q[front][:, 0] - x, q[front][:, 1] - y))]
+            c, nn = q[i] + n[i] * 0.001, n[i]
+            u = np.cross([0, 1, 0], nn)
+            u /= np.linalg.norm(u)
+            w = np.cross(nn, u)
+            k = sum(len(a) for a in V)
+            a = np.linspace(0, 2 * np.pi, 13)[:-1]
+            ring = lambda r, h: c + nn * h + r * (np.cos(a)[:, None] * u + np.sin(a)[:, None] * w)
+            V.append(np.concatenate([ring(0.0052, 0), ring(0.0052, 0.0018), ring(0.0040, 0.0024), (c + nn * 0.0015)[None]]))
+            N.append(np.concatenate([(ring(1, 0) - c), nn * 0.6 + (ring(1, 0) - c) * 0.6, np.tile(nn, (12, 1)), nn[None]]))
+            f = []
+            for r in range(2):
+                for j in range(12):
+                    j2 = (j + 1) % 12
+                    f += [[r * 12 + j, r * 12 + j2, (r + 1) * 12 + j2], [r * 12 + j, (r + 1) * 12 + j2, (r + 1) * 12 + j]]
+            f += [[24 + j, 24 + (j + 1) % 12, 36] for j in range(12)]
+            T.append(np.array(f) + k)
+        V, N, T = np.concatenate(V), np.concatenate(N), np.concatenate(T)
+        N /= np.linalg.norm(N, axis=1, keepdims=True)
+        self.emit("buttons", m, V, T, np.zeros((len(V), 2)), thick=0, n=N)
+
+    def sandals(self, o):
+        B, v = self.B, self.v
+        H = o.get("sole", 0.026)
+        self.b.lift = H
+        ms = self.material("cloth_sandal_strap", o["color"], "leather", rough=0.62, sheen=0.1, normal=0.9)
+        mf = self.material("cloth_sandal_bed", o.get("bed", [92, 66, 48]), "leather", rough=0.85, sheen=0.1, normal=0.8)
+        mo = self.material("cloth_sandal_sole", o.get("soleColor", [38, 30, 26]), "leather", rough=0.9, sheen=0, normal=0.6)
+        mb = self.b.mat("buckle", factor=(0.32, 0.27, 0.2, 1), metal=1.0, roughness=0.38)
+        import cv2
+        for s in ("left", "right"):
+            a, toe = J(B, f"{s}Foot"), J(B, f"{s}Toes")
+            d = (toe - a) * [1, 0, 1]
+            d /= np.linalg.norm(d)
+            w = np.array([d[2], 0, -d[0]])
+            ft = (np.sign(v[:, 0]) == np.sign(a[0])) & (v[:, 1] < 0.11) & (self.arm < 0.1)
+            i = np.unique(self.tri[ft[self.tri].all(1)])
+            p = v[i][v[i][:, 1] < 0.035]
+            uv2 = np.stack([(p - a) @ d, (p - a) @ w], 1).astype(np.float32)
+            hull = cv2.convexHull(uv2)[:, 0]
+            c = hull.mean(0)
+            hull = resample(np.c_[hull, np.zeros(len(hull))], 72)[:, :2]
+            for _ in range(8):
+                hull = (np.roll(hull, 1, 0) + hull * 2 + np.roll(hull, -1, 0)) / 4
+            nr = hull - np.roll(hull, 1, 0)
+            nr = np.stack([nr[:, 1], -nr[:, 0]], 1)
+            nr *= np.sign(((hull - c) * nr).sum(1).mean())
+            nr /= np.linalg.norm(nr, axis=1, keepdims=True)
+            to3 = lambda h, y: a * [1, 0, 1] + h[:, :1] * d + h[:, 1:2] * w + np.array([0, 1, 0]) * np.asarray(y).reshape(-1, 1)
+            heel = smoothstep(0.03, -0.05, hull[:, 0])
+            lip = 0.004 + 0.007 * heel + 0.004 * np.exp(-((hull[:, 0] - 0.07) / 0.03) ** 2)
+            rings = [(hull + nr * 0.004, -H * np.ones(72)), (hull + nr * 0.0075, -H * 0.85 * np.ones(72)), (hull + nr * 0.0075, -H * 0.45 * np.ones(72)), (hull + nr * 0.0065, -0.001 * np.ones(72)), (hull + nr * 0.0055, lip), (hull + nr * 0.002, lip), (hull - nr * 0.004, 0.0005 * np.ones(72)), (hull * 0.5 + c * 0.5, -0.0005 * np.ones(72)), (np.tile(c, (72, 1)), -0.0005 * np.ones(72))]
+            fw = np.zeros((1, len(B.names)))
+            for nm, r0, r1, mt in (("sole", 0, 4, mo), ("bed", 4, 9, mf)):
+                r0 = max(0, r0 - 1) if nm == "bed" else r0
+                rr = rings[r0:r1]
+                V = np.concatenate([to3(h, y) for h, y in rr])
+                k = len(rr)
+                g = np.arange(72 * k).reshape(k, 72)
+                g1 = np.roll(g, -1, 1)
+                T = np.concatenate([np.concatenate([np.stack([g[j].ravel(), g1[j + 1].ravel(), g1[j].ravel()], 1), np.stack([g[j].ravel(), g[j + 1].ravel(), g1[j + 1].ravel()], 1)]) for j in range(k - 1)])
+                n = R.vertex_normals(V, T)
+                if n[g[min(1, k - 1)]].mean(0) @ np.array([0, 1, 0]) < -0.9 or (nm == "sole" and ((V[g[1]] - V[g[1]].mean(0)) * n[g[1]]).sum() < 0) or (nm == "bed" and n[g[-2]][:, 1].mean() < 0):
+                    T = T[:, ::-1]
+                along = (V - a) @ d
+                W = np.zeros((len(V), len(B.names)))
+                bend = smoothstep((toe - a) @ d - 0.03, (toe - a) @ d + 0.03, along)
+                W[:, B.names.index(f"{s}Toes")] = bend
+                W[:, B.names.index(f"{s}Foot")] = 1 - bend
+                self.emit(f"{nm}_{s}", mt, V, T, np.stack([(V - a) @ d, (V - a) @ w + V[:, 1]], 1) / 0.12, W=W, thick=0)
+            al, ac = (v - a) @ d, (v - a) @ w
+            tl = (toe - a) @ d
+            for bi, (cc, hw) in enumerate(((tl - 0.012, 0.0165), (tl - 0.066, 0.0165))):
+                fld = np.minimum(hw - np.abs(al - cc - 0.10 * ac * np.sign(a[0]) * -1), v[:, 1] - 0.002)
+                fld = np.where(ft & (self.n[:, 1] > -0.75), fld, -0.05)
+                t, q = C.clip(self.tri, fld, v)
+                t, q = C.subdivide(t, q)
+                q = C.smooth(q, t, 12, 0.5)
+                q = self.skin.push(q, np.full(len(q), 0.0035))
+                q = C.smooth(q, t, 2, 0.4)
+                q[:, 1] = np.maximum(q[:, 1], 0.0)
+                self.emit(f"strap_{s}{bi}", ms, q, t, np.stack([(q - a) @ d, (q - a) @ w + q[:, 1]], 1) / 0.1, thick=0.0035)
+                # buckle on the outer side
+                nq = R.vertex_normals(q, t)
+                out = np.sign(a[0]) * np.sign(w[0])
+                tgt = np.argmin(np.abs((q - a) @ d - cc) + 1.0 * np.abs((q - a) @ w * out - 0.024) + 0.0 * q[:, 1])
+                self.buckle(f"buckle_{s}{bi}", mb, q[tgt] + nq[tgt] * 0.001, nq[tgt], d, f"{s}Foot")
+
+    def buckle(self, name, m, c, n, d, bone):
+        d = d - n * (d @ n)
+        d /= np.linalg.norm(d)
+        w = np.cross(n, d)
+        V, T = [], []
+        r = 0.0014
+        hw, hl = 0.0175, 0.0085
+        cor = [c + d * hw + w * hl, c - d * hw + w * hl, c - d * hw - w * hl, c + d * hw - w * hl]
+        seg = [(cor[i], cor[(i + 1) % 4]) for i in range(4)] + [(c - d * 0.002 + w * hl, c - d * 0.002 - w * hl)]
+        for p0, p1 in seg:
+            ax = (p1 - p0) / np.linalg.norm(p1 - p0)
+            u = n
+            z = np.cross(ax, u)
+            k = sum(len(x) for x in V)
+            a = np.linspace(0, 2 * np.pi, 7)[:-1]
+            ring = np.cos(a)[:, None] * u + np.sin(a)[:, None] * z
+            V.append(np.concatenate([p0 - ax * r + ring * r, p1 + ax * r + ring * r]))
+            T += [[k + j, k + (j + 1) % 6, k + 6 + (j + 1) % 6] for j in range(6)] + [[k + j, k + 6 + (j + 1) % 6, k + 6 + j] for j in range(6)]
+        V = np.concatenate(V)
+        W = np.zeros((len(V), len(self.B.names)))
+        W[:, self.B.names.index(bone)] = 1
+        self.emit(name, m, V, np.array(T), np.zeros((len(V), 2)), W=W, thick=0)
+
+    def lobes(self):
+        """Lowest front point of each ear."""
+        hy, i = J(self.B, "head")[1], mh.base().verts("body")
+        p = self.v[i]
+        wide = np.percentile(np.abs(p[p[:, 1] > hy + 0.09][:, 0]), 99) + 0.002
+        for s, sg in (("L", 1), ("R", -1)):
+            e = p[(p[:, 0] * sg > wide) & (p[:, 1] > hy - 0.03) & (p[:, 1] < hy + 0.09)]
+            low = e[e[:, 1] < e[:, 1].min() + 0.012]
+            yield s, sg, low[np.argmax(low[:, 0] * sg)]
+
+    def hoops(self, o):
+        """Small gold hoops, set through the lobe."""
+        m = self.b.mat("jewel", factor=(*[float((x / 255) ** 2.2) for x in o.get("color", [214, 162, 74])], 1), metal=1.0, roughness=0.24)
+        r, w = o.get("r", 0.0058), o.get("w", 0.0011)
+        a, b = np.linspace(0, 2 * np.pi, 25), np.linspace(0, 2 * np.pi, 9)
+        for s, sg, c in self.lobes():
+            A, Bb = np.meshgrid(a, b, indexing="ij")
+            tw = w * (1 + 0.18 * np.sin(A * 14))
+            C_ = np.stack([np.zeros_like(A), np.cos(A), np.sin(A)], -1)
+            X = np.array([1.0, 0, 0])
+            N = C_ * np.cos(Bb)[..., None] + X * np.sin(Bb)[..., None]
+            V = c + [0.0, 0.003 - r * 0.8, 0] + C_ * r * np.array([1, 1.15, 1]) + N * tw[..., None]
+            g = np.arange(25 * 9).reshape(25, 9)
+            T = np.concatenate([np.stack([g[:-1, :-1], g[1:, :-1], g[1:, 1:]], -1).reshape(-1, 3), np.stack([g[:-1, :-1], g[1:, 1:], g[:-1, 1:]], -1).reshape(-1, 3)])
+            V, N = V.reshape(-1, 3), N.reshape(-1, 3)
+            f = np.cross(V[T[:, 1]] - V[T[:, 0]], V[T[:, 2]] - V[T[:, 0]])
+            if (f * N[T[:, 0]]).sum() < 0:
+                T = T[:, ::-1]
+            W = np.zeros((len(V), len(self.B.names)))
+            W[:, self.B.names.index("head")] = 1
+            self.emit(f"hoop_{s}", m, V, T, np.zeros((len(V), 2)), W=W, thick=0, n=N)
+
+    def studs(self, o):
+        m = self.b.mat("jewel", factor=(*[float((x / 255) ** 2.2) for x in o.get("color", [214, 168, 92])], 1), metal=1.0, roughness=0.22)
+        for s in ("L", "R"):
+            sg = 1 if s == "L" else -1
+            b = mh.base()
+            i = b.verts("body")
+            p = self.v[i]
+            hy = J(self.B, "head")[1]
+            e = p[(p[:, 0] * sg > np.percentile(np.abs(p[p[:, 1] > hy + 0.09][:, 0]), 99) + 0.002) & (p[:, 1] > hy - 0.03) & (p[:, 1] < hy + 0.09)]
+            low = e[e[:, 1] < e[:, 1].min() + 0.012]
+            c = low[np.argmax(low[:, 0] * sg)] + [0, 0.003, 0]
+            sph(self, f"stud_{s}", m, c + [sg * 0.001, 0, 0.001], o.get("r", 0.0034), "head")
+
+
+def sph(D, name, m, c, r, bone, squash=(1, 1, 1)):
+    a = np.linspace(0, np.pi, 9)
+    b = np.linspace(0, 2 * np.pi, 15)
+    N = np.array([[np.sin(i) * np.cos(j), np.cos(i), np.sin(i) * np.sin(j)] for i in a for j in b])
+    g = np.arange(9 * 15).reshape(9, 15)
+    T = np.concatenate([np.stack([g[:-1, :-1], g[1:, 1:], g[1:, :-1]], -1).reshape(-1, 3), np.stack([g[:-1, :-1], g[:-1, 1:], g[1:, 1:]], -1).reshape(-1, 3)])
+    W = np.zeros((len(N), len(D.B.names)))
+    W[:, D.B.names.index(bone)] = 1
+    D.emit(name, m, c + N * r * np.array(squash), T, np.zeros((len(N), 2)), W=W, thick=0, n=N)
+
+
+def resample(p, n, closed=True):
+    q = np.concatenate([p, p[:1]]) if closed else p
+    s = np.r_[0, np.cumsum(np.linalg.norm(np.diff(q, axis=0), axis=1))]
+    t = np.linspace(0, s[-1], n + 1)[:-1] if closed else np.linspace(0, s[-1], n)
+    return np.stack([np.interp(t, s, q[:, k]) for k in range(q.shape[1])], 1)
+
+
+def build(b):
+    D = Dress(b)
+    for o in b.spec["outfit"]:
+        getattr(D, o["type"])(o)
+    return D
