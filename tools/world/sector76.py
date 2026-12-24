@@ -22,4 +22,4 @@ SHOPS = [
     ("gym", "Street 76 market", -145, -205), ("ice cream", "Street 76 market", -132, -199),
     ("temple", "Silicon City", -281, -82), ("plant nursery", "beside Silicon City", 1, -50),
 ]
-E_TOWER = {"x": -149, "z": -89, "status": "placeholder: the map has no tower letters"}
+E_TOWER = {"x": -149, "z": -89, "status": "confirmed by a resident: block 10 on the plan"}
