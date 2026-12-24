@@ -1,7 +1,7 @@
 // A walk-in apartment tower as plain data: every wall, floor, stair and piece of furniture is a box.
 // No graphics code here. src/world/towerview.js draws it, and the world object uses it for walking and collisions.
 // Everything is in the tower's own frame: x along the front, z toward the front door, y up from the plinth.
-import { ColliderGrid, circleVsBox, rayVsGrid } from '../core/collision.js';
+import { ColliderGrid, circleVsBox, rayVsBox, rayVsGrid } from '../core/collision.js';
 
 export const FH = 3;                // floor to floor
 export const LEVELS = 17;           // ground plus 16 storeys
@@ -105,7 +105,7 @@ export function createTower({ x = 0, z = 0, heading = 0, name = 'E', flatLabel =
     slab(3, 9, 1, 9, HOME, 0xf2ede2); slab(9, 15, 4.6, 9, HOME, 0xd9b98a, 'wood'); slab(9, 12.2, 1, 4.6, HOME, 0xd9b98a, 'wood'); slab(12.2, 15, 1, 4.6, HOME, 0x9fc4cf);
     box(9, y + 2.8, 5, 12, 0.2, 8, CEIL, { solid: false, bottom: true });                          // ceiling
     wall('z', 3, 1, 9, y, FH - 0.2);                                                             // party wall
-    wall('z', 9, 1, 9, y, FH - 0.2, [[2.3, 3.2], [6, 6.9]]);                                     // doors to the bedrooms
+    wall('z', 9, 1, 9, y, FH - 0.2, [[2.3, 3.2], [4.8, 5.7]]);                                     // doors to the bedrooms
     wall('x', 4.6, 9, 14.88, y, FH - 0.2, [[13.2, 14]]);                                         // bathroom door from the main bedroom
     wall('z', 12.2, 1, 4.6, y, FH - 0.2);
     // Front wall of the flat: wide opening to the balcony, window in the bedroom.
@@ -130,10 +130,10 @@ export function createTower({ x = 0, z = 0, heading = 0, name = 'E', flatLabel =
     f(3.5, 6.0, 0.4, 0.4, 0.14, 0xd9a514, { up: 0.42, solid: false, mat: 'cloth' }); f(3.5, 6.9, 0.4, 0.4, 0.14, 0xb3122b, { up: 0.42, solid: false, mat: 'cloth' });
     f(5.2, 6.4, 0.6, 1.1, 0.4, DARKWOOD, { mat: 'wood' });                                       // coffee table
     f(5.6, 6.4, 3.0, 2.2, 0.012, 0x8a3b2e, { solid: false, mat: 'cloth' });                      // rug
-    f(8.7, 6.4, 0.42, 2.0, 0.5, DARKWOOD, { mat: 'wood' });                                      // TV unit
-    box(8.88, y + 0.95, 6.4, 0.05, 0.78, 1.38, 0x0c0e12, { solid: false }); labels.push({ kind: 'tv', x: 8.85, y: y + 1.34, z: 6.4, nx: -1, nz: 0, w: 1.3, h: 0.7 });
+    f(8.7, 6.75, 0.42, 1.6, 0.5, DARKWOOD, { mat: 'wood' });                                      // TV unit
+    box(8.88, y + 0.95, 6.75, 0.05, 0.78, 1.38, 0x0c0e12, { solid: false }); labels.push({ kind: 'tv', x: 8.85, y: y + 1.34, z: 6.75, nx: -1, nz: 0, w: 1.3, h: 0.7 });
     f(8.75, 8.4, 0.35, 0.35, 1.5, 0xc9b28a, { solid: false }); box(8.75, y + 1.5, 8.4, 0.5, 0.35, 0.5, 0xffe2a8, { solid: false, glow: 1 });  // floor lamp
-    labels.push({ kind: 'art', x: 3.08, y: y + 1.7, z: 6.4, nx: 1, nz: 0, w: 1.5, h: 0.8 }, { kind: 'calendar', x: 6.0, y: y + 1.6, z: 1.08, nx: 0, nz: 1, w: 0.4, h: 0.6 });
+    labels.push({ kind: 'art', x: 3.08, y: y + 1.7, z: 6.4, nx: 1, nz: 0, w: 1.5, h: 0.8 }, { kind: 'calendar', x: 5.05, y: y + 1.6, z: 1.08, nx: 0, nz: 1, w: 0.4, h: 0.6 });
     f(4.75, 8.72, 0.5, 0.08, 2.3, 0xc8b89a, { solid: false, mat: 'cloth' }); f(7.25, 8.72, 0.5, 0.08, 2.3, 0xc8b89a, { solid: false, mat: 'cloth' });  // curtains
     fans.push({ x: 6, y: y + 2.5, z: 6.2 }, { x: 12, y: y + 2.5, z: 6.9 });
     // Dining and kitchen corner.
@@ -144,11 +144,10 @@ export function createTower({ x = 0, z = 0, heading = 0, name = 'E', flatLabel =
     f(3.25, 2.4, 0.4, 2.6, 0.7, 0xb07a4a, { up: 1.55, solid: false, mat: 'wood' });              // wall cabinets
     f(3.42, 4.15, 0.7, 0.7, 1.75, 0xb8bec2);                                                     // fridge
     f(6.9, 1.3, 0.9, 0.3, 0.5, DARKWOOD, { mat: 'wood' }); f(6.0, 1.55, 0.9, 0.6, 0.012, 0x6a4a2a, { solid: false });  // shoe rack, doormat
-    f(5.42, 1.52, 0.05, 0.95, 2.05, WOOD, { solid: false, mat: 'wood' });                        // front door, standing open
     // Main bedroom.
     f(12.9, 6.8, 2.05, 1.85, 0.48, 0xe9e2d0, { mat: 'cloth' }); f(13.95, 6.8, 0.12, 1.95, 1.05, DARKWOOD, { mat: 'wood' });
     f(12.45, 6.8, 1.1, 1.85, 0.06, 0x35527a, { up: 0.48, solid: false, mat: 'cloth' }); f(13.5, 6.35, 0.4, 0.6, 0.12, 0xffffff, { up: 0.5, solid: false }); f(13.5, 7.25, 0.4, 0.6, 0.12, 0xffffff, { up: 0.5, solid: false });
-    f(13.7, 5.45, 0.45, 0.45, 0.5, DARKWOOD, { mat: 'wood' }); box(13.7, y + 0.5, 5.45, 0.22, 0.3, 0.22, 0xffe2a8, { solid: false, glow: 1 });
+    f(13.7, 8.1, 0.45, 0.45, 0.5, DARKWOOD, { mat: 'wood' }); box(13.7, y + 0.5, 8.1, 0.22, 0.3, 0.22, 0xffe2a8, { solid: false, glow: 1 });   // bedside table, clear of the bathroom door
     f(9.42, 8.0, 0.6, 1.7, 2.15, 0x8a6a4a, { mat: 'wood' });                                     // wardrobe
     f(10.9, 8.72, 0.4, 0.08, 2.2, 0x9a4a3a, { solid: false, mat: 'cloth' }); f(12.9, 8.72, 0.4, 0.08, 2.2, 0x9a4a3a, { solid: false, mat: 'cloth' });
     // Second bedroom and bathroom.
@@ -163,13 +162,46 @@ export function createTower({ x = 0, z = 0, heading = 0, name = 'E', flatLabel =
   const lift = { floor: HOME, y: Y(HOME), target: HOME, moving: false, door: 1, wait: 0 };
   const doorBox = { x0: LIFT.door0, x1: LIFT.door1, z0: -1.07, z1: -0.93, y0: 0, y1: 0 };
 
+  // ---------- doors that open and close ----------
+  // at: the hinge. along: the way the shut leaf runs from it. into: the way it stands when open. All in the tower's frame.
+  const doors = [
+    { id: 'front', name: 'front door', at: [5.5, 1], along: [1, 0], into: [0, 1], w: 1 },
+    { id: 'bed2', name: 'door', at: [9, 2.3], along: [0, 1], into: [1, 0], w: 0.9 },
+    { id: 'bed1', name: 'door', at: [9, 4.8], along: [0, 1], into: [1, 0], w: 0.9 },
+    { id: 'bath', name: 'bathroom door', at: [14, 4.6], along: [-1, 0], into: [0, -1], w: 0.8 },
+  ].map((d) => {
+    const leaf = ([ax, az], off, t) => { const x0 = d.at[0] + ax * off, z0 = d.at[1] + az * off, x1 = x0 + ax * d.w, z1 = z0 + az * d.w, px = az ? t / 2 : 0, pz = ax ? t / 2 : 0; return { x0: Math.min(x0, x1) - px, x1: Math.max(x0, x1) + px, z0: Math.min(z0, z1) - pz, z1: Math.max(z0, z1) + pz, y0: Y(HOME), y1: Y(HOME) + 2.1 }; };
+    return { ...d, open: false, swing: 0, y: Y(HOME), mid: [d.at[0] + (d.along[0] * d.w) / 2, d.at[1] + (d.along[1] * d.w) / 2], shut: leaf(d.along, 0, T), wide: leaf(d.into, T / 2, 0.05) };
+  });
+  /** What a door blocks right now: its opening when shut, its own leaf once it stands open, nothing while it swings open. */
+  const doorSolid = (d) => (!d.open ? d.shut : d.swing > 0.97 ? d.wide : null);
+
+  // Things only the camera bumps into: ceilings that are too high for anyone to touch.
+  const above = new ColliderGrid(6);
+  above.add(9, 5, 12, 8, home.y + 3, home.y + 2.8); above.add(0, 5, 3.2, 8, BASE + 3, BASE + 2.8);
+  const rayGrid = (ox, oy, oz, dx, dy, dz, max, pad) => {
+    let best = Math.min(rayVsGrid(grid, ox, oy, oz, dx, dy, dz, max, pad), rayVsGrid(above, ox, oy, oz, dx, dy, dz, max, pad));
+    for (const d of doors) { const b = doorSolid(d); if (b) best = Math.min(best, rayVsBox(b, ox, oy, oz, dx, dy, dz, best, pad)); }
+    if (lift.door < 0.85 || lift.moving) best = Math.min(best, rayVsBox({ x0: LIFT.door0, x1: LIFT.door1, z0: -1.07, z1: -0.93, y0: oy - 3, y1: oy + 3 }, ox, oy, oz, dx, dy, dz, best, pad));
+    if (ox > LIFT.x0 && ox < LIFT.x1 && oz > LIFT.z0 && oz < LIFT.z1) best = Math.min(best, rayVsBox({ x0: LIFT.x0, x1: LIFT.x1, z0: LIFT.z0, z1: LIFT.z1, y0: lift.y + 2.3, y1: lift.y + 2.4 }, ox, oy, oz, dx, dy, dz, best, pad));   // the car's roof
+    // Stair flights are solid wedges from their lower landing up to the treads.
+    for (let t = 0.1; t < best; t += 0.1) if (inFlight(ox + dx * t, oy + dy * t, oz + dz * t, pad)) return t - 0.1;
+    return best;
+  };
+  const inFlight = (px, py, pz, pad) => {
+    if (px < STAIR.x0 || px > STAIR.x1 || pz > STAIR.top || pz < STAIR.bottom) return false;
+    const up = ((STAIR.top - pz) / (STAIR.top - STAIR.bottom)) * (FH / 2), from = px < 0 ? 0 : FH / 2, rise = px < 0 ? up : FH / 2 - up;
+    const j = Math.floor((py + pad - BASE - from) / FH), foot = Y(j) + from;
+    return j >= 0 && j < LEVELS - 1 && py > foot - pad && py < foot + rise + pad;
+  };
+
   const toLocal = (wx, wz) => { const dx = wx - x, dz = wz - z; return [dx * cs - dz * sn, dx * sn + dz * cs]; };
   const toWorld = (lx, lz) => [x + lx * cs + lz * sn, z - lx * sn + lz * cs];
   const tmp = [];
   const inRect = (lx, lz, x0, x1, z0, z1) => lx >= x0 && lx <= x1 && lz >= z0 && lz <= z1;
 
   const tower = {
-    x, z, heading, name, flatLabel, tint, boxes, quads, steps, labels, lights, glass, fans, lift, grid, home,
+    x, z, heading, name, flatLabel, tint, boxes, quads, steps, labels, lights, glass, fans, lift, doors, grid, home,
     halfW: HALF_W, halfD: HALF_D, height: BASE + H, toLocal, toWorld, levelY: Y,
     spawn: (() => { const [wx, wz] = toWorld(6, HALF_D + 0.8); return { x: wx, z: wz, y: Y(HOME), h: heading }; })(),
     entrance: (() => { const [wx, wz] = toWorld(0, HALF_D + 3); return { x: wx, z: wz }; })(),
@@ -209,25 +241,41 @@ export function createTower({ x = 0, z = 0, heading = 0, name = 'E', flatLabel =
       // Lift doors are shut unless the car is standing open at this storey.
       const k = Math.round((feet - BASE) / FH);
       if (!(lift.door > 0.85 && !lift.moving && k === lift.floor)) { doorBox.y0 = feet - 1; doorBox.y1 = feet + 3; hit(doorBox); }
+      for (const d of doors) { const b = doorSolid(d); if (b) hit(b); }
       return out;
     },
     raycast(o, d, max) {
       const [lx, lz] = toLocal(o.x, o.z), dx = d.x * cs - d.z * sn, dz = d.x * sn + d.z * cs;
-      return rayVsGrid(grid, lx, o.y, lz, dx, d.y, dz, max, 0.12);
+      return rayGrid(lx, o.y, lz, dx, d.y, dz, max, 0.12);
     },
 
     /** What the lift offers a person standing at wx,wz with feet at y: null, or { label, go }. */
     liftAction(wx, wz, y) {
       const [lx, lz] = toLocal(wx, wz), k = Math.round((y - BASE) / FH);
       if (Math.abs(y - Y(k)) > 0.4 || lift.moving) return null;
-      const inside = inRect(lx, lz, LIFT.x0, LIFT.x1, LIFT.z0, LIFT.z1 + 0.05) && k === lift.floor;
+      const inside = inRect(lx, lz, LIFT.x0, LIFT.x1, LIFT.z0, LIFT.z1 - 0.4) && k === lift.floor;   // clear of the sliding doors
       if (inside) { const to = k === 0 ? HOME : 0; return { label: to === 0 ? 'Lift to the ground floor' : `Lift to floor ${to}`, go: () => tower.sendLift(to) }; }
       const atDoor = inRect(lx, lz, LIFT.door0 - 0.6, LIFT.door1 + 0.6, -1, 0.9);
       if (atDoor && k !== lift.floor) return { label: 'Call the lift', go: () => tower.sendLift(k) };
       return null;
     },
+    /**
+     * The door a person at wx,wz can work, facing yaw: null, or { door, label, go }.
+     * go() returns false when somebody is standing where the leaf has to shut.
+     */
+    doorAction(wx, wz, y, yaw = null) {
+      const [lx, lz] = toLocal(wx, wz); let best = null, bd = 1.7;
+      for (const d of doors) {
+        if (Math.abs(y - d.y) > 0.5) continue;
+        const dx = d.mid[0] - lx, dz = d.mid[1] - lz, dist = Math.hypot(dx, dz); if (dist >= bd) continue;
+        if (yaw !== null && dist > 0.75) { const a = yaw - heading; if ((dx * Math.sin(a) + dz * Math.cos(a)) / dist < 0.35) continue; }
+        bd = dist; best = d;
+      }
+      return best && { door: best, label: `${best.open ? 'Close' : 'Open'} the ${best.name}`, go: () => { if (best.open && circleVsBox(lx, lz, 0.33, best.shut)) return false; best.open = !best.open; return true; } };
+    },
     sendLift(k) { if (lift.moving || k === lift.floor) return; lift.target = k; lift.moving = true; lift.wait = 0.9; },
     update(dt) {
+      for (const d of doors) d.swing = d.open ? Math.min(1, d.swing + dt * 2.8) : Math.max(0, d.swing - dt * 2.8);
       if (lift.moving) {
         lift.door = Math.max(0, lift.door - dt * 1.6);
         if (lift.door <= 0) {

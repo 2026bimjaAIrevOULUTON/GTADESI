@@ -150,7 +150,7 @@ export class LaalBahi {
   // ---------- doors ----------
   stand(place, lx, lz, turn = 0) {
     const { player, state, world } = this.g, [x, z] = place.toWorld(lx, lz), h = place.heading + turn;
-    player.place(x, z, h, place.indoor ? place.y : world.groundAt(x, z)); state.camYaw = h; state.camPitch = place.indoor ? 0.3 : 0.16; state.camDist = 0;
+    player.place(x, z, h, place.indoor ? place.y : world.groundAt(x, z)); state.camYaw = h; state.camPitch = state.first ? 0 : place.indoor ? 0.3 : 0.16; state.camDist = 0;
   }
   /** Fade out, do something, fade in. */
   through(text, fn) { this.trans = { t: 0, fn, hold: text ? 0.95 : 0.4 }; this.watch.fade(true, text); this.g.audio.door(); }

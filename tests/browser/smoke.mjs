@@ -26,6 +26,16 @@ const r = await p.evaluate(() => {
   const x0 = pl.x, z0 = pl.z; g.look(g.tower.heading + Math.PI, 0.2);
   g.step(150, 1 / 60, { moveY: 1, moveX: 0 }); out.walked = Math.hypot(pl.x - x0, pl.z - z0);
   g.step(2); out.indoors = document.querySelector('#hud .street').textContent;
+  // Looking straight down in the corridor keeps the camera under the ceiling and the hero in view.
+  { const [x, z] = g.tower.toWorld(6, 0); pl.place(x, z, 0, g.tower.levelY(7)); out.high = 0; out.lost = 0; for (let i = 0; i < 8; i++) { g.look(i * 0.785, 1.1); g.step(40); out.high = Math.max(out.high, g.camera.position.y - pl.y); if (!pl.group.visible) out.lost++; } }
+  { const c = g.world.spawn.car, v = g.traffic.vehicles.find((q) => !q.ai && Math.hypot(q.x - c.x, q.z - c.z) < 3); pl.place(v.x, v.z - 2.5, 0, 21.18); pl.grounded = false; g.step(1, 1 / 60, {}, { use: true }); out.carFromAbove = !!pl.vehicle; }
+  // The front door: shut, opened with one press, shut with the next.
+  { const [x, z] = g.tower.toWorld(6, 2.1), door = g.tower.doors[0], offer = () => document.querySelector('#hud .offer.on span')?.textContent; pl.place(x, z, 0, g.tower.levelY(7)); g.look(g.tower.heading + Math.PI, 0.1); g.step(2);
+    out.door = [offer(), door.open]; g.step(1, 1 / 60, {}, { use: true }); g.step(40); out.door.push(offer(), door.open); g.step(1, 1 / 60, {}, { use: true }); out.door.push(door.open);
+    g.state.doorsUsed = 9; g.step(5); out.door.push(offer() || 'quiet'); }
+  // First person: eyes at head height, body hidden, and back again.
+  g.step(1, 1 / 60, {}, { view: true }); g.step(3); out.first = { eye: g.camera.position.y - pl.y, hidden: !pl.group.visible, saved: g.settings.view };
+  g.step(1, 1 / 60, {}, { view: true }); g.step(60); out.third = pl.group.visible && !g.state.first;
   // Ride the lift down.
   const [lx, lz] = g.tower.toWorld(-2.8, -2.2); pl.place(lx, lz, 0, g.tower.levelY(7));
   g.step(2); g.step(1, 1 / 60, {}, { use: true }); g.step(900); out.liftY = pl.y;
@@ -74,6 +84,10 @@ console.log(JSON.stringify(r, null, 1));
 assert.deepEqual(errors, []);
 assert.equal(r.start, 'Home · Balcony'); assert.equal(r.indoors, 'Home');
 assert.ok(r.walked > 3, 'player walks');
+assert.ok(r.high < 2.8 && r.lost === 0, `the camera stays under the ceiling (${r.high.toFixed(2)} m) with the hero in view`);
+assert.equal(r.carFromAbove, false, 'a car on the street cannot be entered from floor 7');
+assert.deepEqual(r.door, ['Open the front door', false, 'Close the front door', true, false, 'quiet']);
+assert.ok(r.first.eye > 1.3 && r.first.eye < 1.8 && r.first.hidden && r.first.saved === 'first' && r.third, 'first person and back');
 assert.ok(Math.abs(r.liftY - 0.18) < 0.01, 'lift reaches the ground floor');
 assert.ok(r.inCar, 'player gets into the car');
 assert.ok(r.kmh > 40, 'car accelerates');

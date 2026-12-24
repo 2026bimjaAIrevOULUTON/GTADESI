@@ -83,7 +83,7 @@ function tiles() {
     const sh = g.createLinearGradient(x * 128, y * 128, x * 128 + 128, y * 128 + 128); sh.addColorStop(0, 'rgba(255,255,255,0.35)'); sh.addColorStop(0.5, 'rgba(255,255,255,0)'); sh.addColorStop(1, 'rgba(120,110,95,0.12)');
     g.fillStyle = sh; g.fillRect(x * 128 + 1.5, y * 128 + 1.5, 125, 125);
   }
-  g.strokeStyle = 'rgba(150,140,125,0.25)'; for (let i = 0; i < 26; i++) { g.beginPath(); let x = R.next() * 256, y = R.next() * 256; g.moveTo(x, y); g.bezierCurveTo(x + R.range(-60, 60), y + R.range(-60, 60), x + R.range(-60, 60), y + R.range(-60, 60), x + R.range(-90, 90), y + R.range(-90, 90)); g.stroke(); }
+  g.strokeStyle = 'rgba(150,140,125,0.07)'; for (let i = 0; i < 12; i++) { g.beginPath(); let x = R.next() * 256, y = R.next() * 256; g.moveTo(x, y); g.bezierCurveTo(x + R.range(-60, 60), y + R.range(-60, 60), x + R.range(-60, 60), y + R.range(-60, 60), x + R.range(-90, 90), y + R.range(-90, 90)); g.stroke(); }
   speckle(g, 256, 256, R, 2500, 0.08, 0.1);
   return tex(c);
 }

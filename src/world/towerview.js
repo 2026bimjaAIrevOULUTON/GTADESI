@@ -69,6 +69,18 @@ export function buildTower(tower, tex, uniforms) {
   for (let k = 0; k < LEVELS; k++) setDoor(k, 0);
   doors.computeBoundingSphere(); group.add(doors);
 
+  // Doors of the flat: each leaf turns on a pivot at its hinge.
+  const leafMat = std({ map: tex.wood, roughness: 0.55 }), knobMat = new THREE.MeshStandardMaterial({ color: 0xc9a13b, metalness: 0.8, roughness: 0.3 }), knobGeo = new THREE.SphereGeometry(0.04, 12, 8);
+  const leaves = tower.doors.map((d) => {
+    const pivot = new THREE.Group(), leaf = new MeshBuilder(), shut = Math.atan2(-d.along[1], d.along[0]), wide = Math.atan2(-d.into[1], d.into[0]);
+    leaf.box(d.w / 2, 0.01, 0, d.w - 0.02, 2.07, 0.05, { color: 0x7a5232 }, { bottom: true, tile: 1.2 });
+    for (const s of [-1, 1]) for (const [y0, h] of [[0.2, 0.7], [1.15, 0.75]]) leaf.box(d.w / 2, y0, s * 0.027, d.w * 0.62, h, 0.012, { color: 0x5f3d24 }, { tile: 1.2 });
+    const m = new THREE.Mesh(leaf.build(), leafMat); m.castShadow = m.receiveShadow = true; pivot.add(m);
+    for (const s of [-1, 1]) { const k = new THREE.Mesh(knobGeo, knobMat); k.position.set(d.w - 0.1, 1.02, s * 0.06); pivot.add(k); }
+    pivot.position.set(d.at[0], d.y, d.at[1]); group.add(pivot);
+    return { d, pivot, shut, turn: Math.atan2(Math.sin(wide - shut), Math.cos(wide - shut)) };
+  });
+
   const fanGeo = new THREE.BoxGeometry(1.25, 0.02, 0.14).translate(0.62, 0, 0), fanMat = new THREE.MeshStandardMaterial({ color: 0xf2efe6, roughness: 0.5 });
   const fans = tower.fans.map((f) => { const g = new THREE.Group(); g.position.set(f.x, f.y, f.z); for (let i = 0; i < 3; i++) { const b = new THREE.Mesh(fanGeo, fanMat); b.rotation.y = (i * Math.PI * 2) / 3; g.add(b); } const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.3, 6), fanMat); rod.position.y = 0.15; const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.08, 12), fanMat); g.add(rod, hub); group.add(g); return g; });
 
@@ -79,6 +91,7 @@ export function buildTower(tower, tex, uniforms) {
       const lift = tower.lift; car.position.y = lift.y;
       if (lastFloor !== lift.floor && lastFloor >= 0) setDoor(lastFloor, 0);
       setDoor(lift.floor, lift.moving && lift.door <= 0 ? 0 : lift.door); lastFloor = lift.floor; doors.instanceMatrix.needsUpdate = true;
+      for (const l of leaves) { const t = l.d.swing, e = t * t * (3 - 2 * t); l.pivot.rotation.y = l.shut + l.turn * e; }
       for (const f of fans) f.rotation.y += dt * 9;
       glowMat.emissiveIntensity = 0.5 + night * 1.6; labMat.emissiveIntensity = 0.18 + night * 0.35;
     },

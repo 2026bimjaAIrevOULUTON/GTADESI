@@ -21,16 +21,17 @@ Pair the DualSense or DualShock 4 with your computer the usual way (Bluetooth or
 | Look around | Right stick | Mouse |
 | Run | Hold ✕ | Shift |
 | Jump | □ | Space |
-| Get in or out of a car | △ | F |
+| Open or close a door, use the lift, get in or out of a car | △ | E |
 | Accelerate, brake and reverse | R2, L2 | W, S |
 | Handbrake | ✕ | Space |
 | Horn | ○ | H |
 | Radio | R1 | R |
-| Talk, then choose a reply | △, then D-pad and ✕ | F, then W S and Enter, or 1 to 4 |
+| Talk, then choose a reply | △, then D-pad and ✕ | E, then W S and Enter, or 1 to 4 |
 | Look behind | Press right stick | B |
+| Switch between first and third person | L1 | V |
 | Camera distance | Create | C |
 | Skip time ahead | D-pad up | T |
-| Change the look | D-pad right | V |
+| Change the look | D-pad right | L |
 | Pause | Options | Esc |
 
 ## What is in the prototype

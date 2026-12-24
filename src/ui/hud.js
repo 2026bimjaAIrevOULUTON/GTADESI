@@ -2,7 +2,7 @@
 
 const $ = (sel) => document.querySelector(sel);
 const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
-const GLYPH = { use: ['△', 'F'], jump: ['□', 'Space'], run: ['✕', 'Shift'], handbrake: ['✕', 'Space'], horn: ['○', 'H'], radio: ['R1', 'R'], camera: ['Create', 'C'], pause: ['Options', 'Esc'], time: ['D-pad ↑', 'T'], look: ['D-pad →', 'V'], gas: ['R2', 'W'], brake: ['L2', 'S'], back: ['R3', 'B'] };
+const GLYPH = { use: ['△', 'E'], jump: ['□', 'Space'], run: ['✕', 'Shift'], handbrake: ['✕', 'Space'], horn: ['○', 'H'], radio: ['R1', 'R'], camera: ['Create', 'C'], pause: ['Options', 'Esc'], time: ['D-pad ↑', 'T'], view: ['L1', 'V'], look: ['D-pad →', 'L'], gas: ['R2', 'W'], brake: ['L2', 'S'], back: ['R3', 'B'] };
 
 export class Hud {
   constructor(theme, world) {
@@ -13,6 +13,7 @@ export class Hud {
       <div class="map"><canvas width="336" height="336"></canvas><i>N</i></div>
       <div class="task"></div>
       <div class="toasts"></div>
+      <div class="offer"><kbd></kbd><span></span></div>
       <div class="prompts"></div>
       <div class="drive"><div class="kmh"><b>0</b><span>km/h</span></div><div class="bar"><i></i></div><div class="car"></div><div class="radio"></div></div>`;
     this.q = (s) => root.querySelector(s);
@@ -54,7 +55,7 @@ export class Hud {
     this.stale = false;
     return (this.base = { c, S, x, z, P: (v, o) => (v - o + half) * S });
   }
-  drawMap(player, blips) {
+  drawMap(player, blips, heading = player.h) {
     let B = this.base;
     if (!B || Math.hypot(player.x - B.x, player.z - B.z) > 70 || (this.stale && (this.wait = (this.wait || 0) + 1) > 20)) { B = this.drawBase(player.x, player.z); this.wait = 0; }
     const g = this.mapCtx, W = 336, { c, S } = B, zoom = 0.9, px = B.P(player.x, B.x), pz = B.P(player.z, B.z);
@@ -65,7 +66,7 @@ export class Hud {
       if (m > lim) { x = px + (dx / m) * lim; z = pz + (dz / m) * lim; }
       g.fillStyle = b.color; g.strokeStyle = '#0b0d10'; g.lineWidth = 3; g.beginPath(); g.arc(x, z, 9, 0, 7); g.fill(); g.stroke();
     }
-    g.translate(px, pz); g.rotate(-player.h + Math.PI);
+    g.translate(px, pz); g.rotate(-heading + Math.PI);
     g.fillStyle = '#fff'; g.strokeStyle = '#0b0d10'; g.lineWidth = 3; g.beginPath(); g.moveTo(0, -15); g.lineTo(10, 11); g.lineTo(0, 5); g.lineTo(-10, 11); g.closePath(); g.fill(); g.stroke();
   }
 
@@ -79,7 +80,9 @@ export class Hud {
     this.set('.task', s.task || ''); this.q('.task').classList.toggle('on', !!s.task);
     const key = s.prompts.map((p) => p.join()).join('|') + this.pad;
     if (key !== this.promptKey) { this.promptKey = key; this.q('.prompts').innerHTML = s.prompts.map(([a, label]) => `<div><kbd class="${this.pad ? 'pad' : ''}">${GLYPH[a][this.pad ? 0 : 1]}</kbd>${label}</div>`).join(''); }
-    this.drawMap(s.player, s.blips);
+    this.q('.offer').classList.toggle('on', !!s.offer);
+    if (s.offer) { this.set('.offer span', s.offer); this.set('.offer kbd', GLYPH.use[this.pad ? 0 : 1]); this.q('.offer kbd').classList.toggle('pad', this.pad); }
+    this.drawMap(s.player, s.blips, s.heading);
   }
   toast(text, kind = '') {
     const t = el('div', 'toast ' + kind, text); this.q('.toasts').append(t);
@@ -99,6 +102,7 @@ export class Menu {
   items() {
     const s = this.s, onoff = (v) => (v ? 'On' : 'Off');
     if (this.page === 'settings') return [
+      ['Camera view', s.view === 'first' ? 'First person' : 'Third person', () => { s.view = s.view === 'first' ? 'third' : 'first'; this.on.settings('view'); }],
       ['Graphics', ['Low', 'Medium', 'High'][s.quality], (d) => { s.quality = (s.quality + d + 3) % 3; this.on.settings('quality'); }],
       ['Sound volume', Math.round(s.volume * 100) + '%', (d) => { s.volume = Math.max(0, Math.min(1, +(s.volume + d * 0.1).toFixed(1))); this.on.settings(); }],
       ['Controller vibration', onoff(s.vibration), () => { s.vibration = !s.vibration; this.on.settings(); if (s.vibration) this.on.rumble(); }],
@@ -117,15 +121,15 @@ export class Menu {
   hide() { this.open = false; this.rootEl.className = ''; }
   paint() {
     const t = this.theme, items = this.items(), title = this.page === 'title';
-    const controls = `<div class="controls"><table>
+    const controls = `<div class="keys"><table>
       <tr><th></th><th>PlayStation controller</th><th>Keyboard and mouse</th></tr>
       <tr><td>Move, steer</td><td>Left stick</td><td>W A S D</td></tr><tr><td>Look around</td><td>Right stick</td><td>Mouse</td></tr>
       <tr><td>Run</td><td>Hold ✕</td><td>Shift</td></tr><tr><td>Jump</td><td>□</td><td>Space</td></tr>
-      <tr><td>Get in or out</td><td>△</td><td>F</td></tr><tr><td>Accelerate, brake and reverse</td><td>R2, L2</td><td>W, S</td></tr>
+      <tr><td>Open or close a door, get in or out</td><td>△</td><td>E</td></tr><tr><td>Accelerate, brake and reverse</td><td>R2, L2</td><td>W, S</td></tr>
       <tr><td>Handbrake</td><td>✕</td><td>Space</td></tr><tr><td>Horn</td><td>○</td><td>H</td></tr>
       <tr><td>Radio</td><td>R1</td><td>R</td></tr><tr><td>Look behind</td><td>Press right stick</td><td>B</td></tr>
-      <tr><td>Camera distance</td><td>Create</td><td>C</td></tr><tr><td>Skip time ahead</td><td>D-pad up</td><td>T</td></tr>
-      <tr><td>Change the look</td><td>D-pad right</td><td>V</td></tr><tr><td>Talk, choose a reply</td><td>△, then D-pad and ✕</td><td>F, then W S and Enter, or 1 to 4</td></tr><tr><td>Pause</td><td>Options</td><td>Esc</td></tr></table></div>`;
+      <tr><td>First or third person</td><td>L1</td><td>V</td></tr><tr><td>Camera distance</td><td>Create</td><td>C</td></tr><tr><td>Skip time ahead</td><td>D-pad up</td><td>T</td></tr>
+      <tr><td>Change the look</td><td>D-pad right</td><td>L</td></tr><tr><td>Talk, choose a reply</td><td>△, then D-pad and ✕</td><td>E, then W S and Enter, or 1 to 4</td></tr><tr><td>Pause</td><td>Options</td><td>Esc</td></tr></table></div>`;
     this.rootEl.innerHTML = `<div class="panel">
       ${title ? `<div class="native">${t.titleNative}</div><h1>${t.title}</h1><p class="tag">${t.tagline}</p>` : `<h2>${{ pause: 'Paused', settings: 'Settings', controls: 'Controls' }[this.page]}</h2>`}
       ${this.page === 'controls' ? controls : ''}
@@ -137,6 +141,7 @@ export class Menu {
   activate(dir) { const it = this.items()[this.index]; if (!it) return; it[2](dir); if (this.open) this.paint(); this.on.tick(); }
   /** Drive the menu from the action state. */
   input(hit) {
+    if (this.page === 'controls' && (hit.down || hit.up)) { this.rootEl.querySelector('.keys').scrollTop += hit.down ? 90 : -90; return; }   // the list can be taller than the window
     const n = this.items().length;
     if (hit.down) { this.index = (this.index + 1) % n; this.paint(); this.on.tick(); }
     if (hit.up) { this.index = (this.index + n - 1) % n; this.paint(); this.on.tick(); }

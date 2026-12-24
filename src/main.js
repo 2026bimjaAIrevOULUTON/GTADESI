@@ -16,7 +16,7 @@ import { Traffic } from './entities/traffic.js';
 import { collideVehicles } from './entities/vehicle.js';
 import { Hud, Menu } from './ui/hud.js';
 import { LaalBahi } from './missions/laalbahi.js';
-import { CAST_IDS } from './entities/cast.js';
+import { CAST_IDS, eyeLevel } from './entities/cast.js';
 import { makePlaces } from './missions/places.js';
 
 const TEST = /[?&#]test/.test(location.href);
@@ -33,7 +33,7 @@ const store = {
 
 async function boot() {
   const saved = store.load();
-  const settings = { quality: 1, volume: 0.8, vibration: true, sensitivity: 1, invertY: false, ...(saved.settings || {}) };
+  const settings = { quality: 1, volume: 0.8, vibration: true, sensitivity: 1, invertY: false, view: 'third', ...(saved.settings || {}) };
   const Q = QUALITY[settings.quality];
   const canvas = document.getElementById('game');
   let renderer;
@@ -74,7 +74,7 @@ async function boot() {
   const headlight = new THREE.SpotLight(0xfff1d6, 0, 70, 0.55, 0.7, 1.2); scene.add(headlight, headlight.target);
 
   // ---------- state ----------
-  const state = { time: 0, hour: saved.hour ?? THEME.startHour, cash: saved.cash ?? 0, paused: true, started: false, camYaw: world.spawn.h, camPitch: 0.16, camDist: 0, camMode: 0, lookIdle: 9, fps: 60, ratio: Q.ratio, runs: saved.runs ?? 0 };
+  const state = { time: 0, hour: saved.hour ?? THEME.startHour, cash: saved.cash ?? 0, paused: true, started: false, camYaw: world.spawn.h, camPitch: 0.16, camDist: 0, camMode: 0, lookIdle: 9, fps: 60, ratio: Q.ratio, runs: saved.runs ?? 0, first: settings.view === 'first', carLook: 0, doorsUsed: saved.doorsUsed ?? 0, footTime: 0, driveTime: 0 };
   player.place(world.spawn.x, world.spawn.z, world.spawn.h, world.spawn.y);
   // A car waiting at the kerb next to the start point.
   const starter = traffic.spawn('sedan', world.spawn.car.x, world.spawn.car.z, world.spawn.car.h); starter.parked = true;
@@ -108,12 +108,18 @@ async function boot() {
   const applySettings = (what) => {
     input.vibration = settings.vibration; input.sensitivity = settings.sensitivity; input.invertY = settings.invertY; audio.setVolume(settings.volume);
     const q = QUALITY[settings.quality]; state.ratio = q.ratio; sky.setShadowSize(q.shadow); post.bloom.enabled = q.bloom; resize();
+    if (what === 'view') setView(settings.view === 'first', false);
     if (what === 'quality') hud.toast('Some graphics changes apply the next time you open the game.');
     persist();
   };
-  const persist = () => store.save({ settings, cash: state.cash, hour: state.hour, runs: state.runs, mission: mission.data(), x: player.vehicle ? player.vehicle.x : player.x, z: player.vehicle ? player.vehicle.z : player.z });
-  const resume = () => { state.paused = false; state.started = true; menu.hide(); audio.start(); audio.suspend(false); input.lockPointer(); document.body.classList.add('playing'); };
-  const pause = () => { if (!state.started) return; state.paused = true; menu.show('pause'); audio.suspend(true); input.unlockPointer(); document.body.classList.remove('playing'); persist(); };
+  /** First person or over the shoulder. The choice is saved. */
+  const setView = (first, say = true) => {
+    state.first = first; settings.view = first ? 'first' : 'third'; state.carLook = 0; state.camDist = 0; state.camPitch = clamp(state.camPitch, -0.35, 0.6);
+    if (say) { hud.toast(first ? 'First person view' : 'Third person view'); audio.tick(); persist(); }
+  };
+  const persist = () => store.save({ settings, cash: state.cash, hour: state.hour, runs: state.runs, doorsUsed: state.doorsUsed, mission: mission.data(), x: player.vehicle ? player.vehicle.x : player.x, z: player.vehicle ? player.vehicle.z : player.z });
+  const resume = () => { input.clicked = false; state.paused = false; state.started = true; menu.hide(); audio.start(); audio.suspend(false); input.lockPointer(); document.body.classList.add('playing'); };
+  const pause = () => { if (!state.started) return; input.pressedKeys.clear(); state.paused = true; menu.show('pause'); audio.suspend(true); input.unlockPointer(); document.body.classList.remove('playing'); persist(); };
   const menu = new Menu(THEME, settings, {
     play: () => { resume(); hud.toast(mission.active ? 'Raghu ka phone: "Bhai, neeche aa. Gate 3, chai stall. Teen raat ka hisaab hai."' : 'You are home. Take the lift or the stairs down, then follow the orange beam.'); },
     story: () => mission.toggle(), storyItem: () => mission.storyItem(),
@@ -139,7 +145,7 @@ async function boot() {
   addEventListener('resize', resize);
 
   // ---------- simulation ----------
-  const nearest = () => { let best = null, bd = 4 ** 2; for (const v of traffic.vehicles) { if (v.ai) continue; const d = (v.x - player.x) ** 2 + (v.z - player.z) ** 2; if (d < bd) { bd = d; best = v; } } return best; };
+  const nearest = () => { let best = null, bd = 4 ** 2; for (const v of traffic.vehicles) { if (v.ai || Math.abs(v.y - player.y) > 1.5) continue; const d = (v.x - player.x) ** 2 + (v.z - player.z) ** 2; if (d < bd) { bd = d; best = v; } } return best; };
   traffic.onPedHit = (v, sp) => { if (v.driver) { audio.crash(sp * 0.6); input.rumble(0.7, 0.9, 200); } };
   let stepAcc = 0, lampTick = 0, saveTick = 0, slowFrames = 0, override = null;
 
@@ -150,19 +156,23 @@ async function boot() {
     const v = player.vehicle, act = mission.action(), below = !!mission.where;
     world.update(dt);
     if (world.tower.lift.arrived) { world.tower.lift.arrived = false; audio.chime(true); }
-    const liftAct = !v && world.tower.liftAction(player.x, player.z, player.y);
+    const liftAct = !v && world.tower.liftAction(player.x, player.z, player.y), doorAct = !v && !below && world.tower.doorAction(player.x, player.z, player.y, state.camYaw);
+    if (v) state.driveTime += dt; else state.footTime += dt;
     if (hit.use && act) act.run();
     else if (hit.use && liftAct) { liftAct.go(); audio.door(); }
+    else if (hit.use && doorAct) { if (doorAct.go()) { audio.door(); input.rumble(0.2, 0.1, 60); state.doorsUsed++; state.doorWait = 0; } else hud.toast('Step out of the doorway to close it'); }
     else if (hit.use && !below) {
       if (v) { if (v.speed < 3) { if (player.exit(scene)) audio.door(); else hud.toast('No room to get out here'); } else hud.toast('Slow down to get out'); }
       else { const n = nearest(); if (n) { player.enter(n); n.parked = false; audio.door(); state.lookIdle = 9; } }
     }
     if (hit.radio && player.vehicle) audio.toggleRadio();
-    if (hit.camera) state.camMode = (state.camMode + 1) % 3;
+    if (hit.view) setView(!state.first);
+    if (hit.camera && state.first) hud.toast('Camera distance works in third person');
+    else if (hit.camera) state.camMode = (state.camMode + 1) % 3;
     if (hit.look) { post.look = (post.look + 1) % LOOKS.length; hud.toast(`Look: ${LOOKS[post.look]}`); }
 
     if (player.vehicle) { const c = player.vehicle; c.throttle = a.throttle; c.brake = a.brake; c.steer = a.steer; c.handbrake = a.handbrake; c.lights = sky.night > 0.35; }
-    player.step(dt, a, hit, state.camYaw);
+    player.step(dt, a, hit, state.camYaw, state.first);
     traffic.update(dt, state.time, player.vehicle || player, sky.night);
     for (const c of traffic.vehicles) c.step(dt, world);
     collideVehicles(traffic.vehicles);
@@ -187,17 +197,55 @@ async function boot() {
     }
   }
 
+  const setLens = (fov, near) => { if (Math.abs(camera.fov - fov) > 0.05 || camera.near !== near) { camera.fov = fov; camera.near = near; camera.updateProjectionMatrix(); } };
+  /** Through the hero's own eyes. The body is hidden, so it can never block the view. */
+  function firstPerson(dt, a, v, moved) {
+    player.group.visible = false; state.camDist = 0;
+    if (v) {
+      const sp = v.speed, [sx, sy, sz] = v.T.seat, s = Math.sin(v.h), c = Math.cos(v.h);
+      state.carLook = clamp(state.carLook - a.lookX * dt - a.lookDX, -2.3, 2.3);
+      if (state.lookIdle > 1.2 && sp > 1.5) { state.carLook *= 1 - damp(3, dt); state.camPitch += (0.04 - state.camPitch) * damp(2, dt); }
+      state.camPitch = clamp(state.camPitch, -0.7, 0.7); state.camYaw = wrapAngle(v.h + state.carLook);
+      const yaw = a.lookBack ? v.h + Math.PI : state.camYaw, fx = sz + 0.12;
+      camPos.set(v.x + c * sx + s * fx, v.y + eyeInCar(v), v.z - s * sx + c * fx);
+      camTarget.set(Math.sin(yaw) * Math.cos(state.camPitch), -Math.sin(state.camPitch), Math.cos(yaw) * Math.cos(state.camPitch)).add(camPos);
+    } else {
+      state.camPitch = clamp(state.camPitch, -1.35, 1.35);
+      const yaw = state.camYaw;
+      camPos.set(player.x, player.y + eyeLevel(player.person), player.z);
+      camTarget.set(Math.sin(yaw) * Math.cos(state.camPitch), -Math.sin(state.camPitch), Math.cos(yaw) * Math.cos(state.camPitch)).add(camPos);
+    }
+    camera.position.copy(camPos); camera.lookAt(camTarget);
+    setLens(v ? 68 + clamp(v.speed / 45, 0, 1) * 10 : 72, 0.06);
+  }
+  // A plain dashboard and wheel, shown only from the driver's seat.
+  const cockpit = new THREE.Group(), wheel = new THREE.Group(), dash = new THREE.Mesh(new THREE.BoxGeometry(1, 0.24, 0.34), new THREE.MeshStandardMaterial({ color: 0x24272b, roughness: 0.9 })), rubber = new THREE.MeshStandardMaterial({ color: 0x15171a, roughness: 0.7 });
+  wheel.add(new THREE.Mesh(new THREE.TorusGeometry(0.17, 0.016, 8, 32), rubber), new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.035, 0.02), rubber), new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.03, 16).rotateX(Math.PI / 2), rubber));
+  const column = new THREE.Group(); column.rotation.x = 0.42; column.add(wheel); cockpit.add(dash, column); cockpit.visible = false;
+  const eyeInCar = (v) => Math.min(v.T.seat[1] + 0.62, v.T.h - 0.22);
+  let seen = null;
+  function updateCockpit(v) {
+    const show = state.first && !!v && !mission.shot; cockpit.visible = show;
+    if (seen && (!show || seen !== v)) { seen.glass.visible = true; seen = null; }
+    if (!show) return;
+    seen = v; v.glass.visible = false;                              // the glass is a mirror from outside, so look past it from inside
+    if (cockpit.parent !== v.shell) v.shell.add(cockpit);
+    const [sx, , sz] = v.T.seat, eye = eyeInCar(v); dash.scale.x = v.T.wid - 0.22; dash.position.set(0, eye - 0.31, sz + 0.86); column.position.set(sx, eye - 0.27, sz + 0.52); wheel.rotation.z = v.steerVis * 1.6;
+  }
+
   const camPos = new THREE.Vector3(), camTarget = new THREE.Vector3(), dir = new THREE.Vector3(), tmp = new THREE.Vector3();
   function updateCamera(dt, a) {
     const shot = mission.shot;
     if (shot) {                                                   // a conversation: cut to the speaker
       camera.position.set(shot.x, shot.y, shot.z); camera.lookAt(shot.tx, shot.ty, shot.tz); player.group.visible = Math.hypot(shot.x - player.x, shot.z - player.z) > 0.7; state.camDist = 0;
-      if (camera.fov !== shot.fov) { camera.fov = shot.fov; camera.updateProjectionMatrix(); } return;
+      setLens(shot.fov, 0.15); return;
     }
     const v = player.vehicle, moved = Math.abs(a.lookX) + Math.abs(a.lookDX) + Math.abs(a.lookY) + Math.abs(a.lookDY) > 0.002;
-    state.camYaw = wrapAngle(state.camYaw - a.lookX * dt - a.lookDX);
-    state.camPitch = clamp(state.camPitch + a.lookY * dt + a.lookDY, -0.35, 1.1);
     state.lookIdle = moved ? 0 : state.lookIdle + dt;
+    if (!(state.first && v)) state.camYaw = wrapAngle(state.camYaw - a.lookX * dt - a.lookDX);
+    state.camPitch += a.lookY * dt + a.lookDY;
+    if (state.first) { firstPerson(dt, a, v, moved); return; }
+    state.camPitch = clamp(state.camPitch, -0.35, 1.1);
     let dist, height, fov = 58, yaw = state.camYaw;
     if (v) {
       const big = v.T.len > 6 ? 2 : 1, sp = v.speed;
@@ -210,16 +258,19 @@ async function boot() {
     } else {
       const inside = world.indoors(player.x, player.z, player.y);
       dist = inside ? [2.3, 2.9, 1.6][state.camMode] : [3.5, 5.2, 2.4][state.camMode]; if (inside) fov = 66; if (mission.where) dist = mission.where.camera * [1, 1.25, 0.7][state.camMode]; camTarget.set(player.x, player.y + 1.52, player.z);
-      camTarget.x += Math.cos(yaw) * -0.32; camTarget.z -= Math.sin(yaw) * -0.32; // look over the right shoulder
+      // Look over the right shoulder, as far out as the wall beside the hero allows.
+      dir.set(-Math.cos(yaw), 0, Math.sin(yaw)); camTarget.addScaledVector(dir, Math.max(0, Math.min(0.32, world.raycast(camTarget, dir, 0.36) - 0.04)));
     }
     dir.set(-Math.sin(yaw) * Math.cos(state.camPitch), Math.sin(state.camPitch), -Math.cos(yaw) * Math.cos(state.camPitch));
     const free = world.raycast(camTarget, dir, dist);
     state.camDist = free < state.camDist ? free : lerp(state.camDist, free, damp(5, dt));
-    camPos.copy(camTarget).addScaledVector(dir, Math.max(0.5, state.camDist - 0.15));
-    camPos.y = Math.max(camPos.y, world.groundAt(camPos.x, camPos.z, camPos.y + 0.3) + 0.25);
+    camPos.copy(camTarget).addScaledVector(dir, Math.max(0.05, state.camDist - 0.15));
+    // Stay above the ground behind the hero. Only surfaces below the hero's shoulders count: the floor of the storey above is a ceiling.
+    camPos.y = Math.max(camPos.y, world.groundAt(camPos.x, camPos.z, Math.min(camPos.y + 0.3, camTarget.y - 0.6)) + 0.25);
     camera.position.copy(camPos); camera.lookAt(camTarget);
-    if (!v) player.group.visible = state.camDist > 0.8; // do not fill the screen with the back of a head in tight rooms
-    if (Math.abs(camera.fov - fov) > 0.05) { camera.fov += (fov - camera.fov) * damp(4, dt); camera.updateProjectionMatrix(); }
+    // Backed into a corner there is no room to see the hero whole: hide them rather than fill the screen with a head.
+    player.group.visible = !!v || state.camDist > (player.group.visible ? 0.6 : 0.75);
+    setLens(camera.fov + (fov - camera.fov) * damp(4, dt), v || state.camDist > 3.2 ? 0.15 : 0.08);
   }
 
   // Street lamp heads the map renderer has drawn, read back from its meshes so the real lights sit exactly on them.
@@ -268,28 +319,34 @@ async function boot() {
     const v = player.vehicle;
     if (v && v.lights) { headlight.intensity = 520; headlight.position.set(v.x + Math.sin(v.h) * (v.T.len / 2), v.y + 0.75, v.z + Math.cos(v.h) * (v.T.len / 2)); headlight.target.position.set(v.x + Math.sin(v.h) * 30, 0, v.z + Math.cos(v.h) * 30); }
     else headlight.intensity = 0;
-    ring.rotation.y += dt * 0.8; marker.scale.y = 1; beamMat.opacity = 0.13 + 0.05 * Math.sin(state.time * 3);
+    ring.rotation.y += dt * 0.8; marker.scale.y = 1; beamMat.opacity = (0.13 + 0.05 * Math.sin(state.time * 3)) * clamp((Math.hypot(marker.position.x - player.x, marker.position.z - player.z) - 2.5) / 14, 0, 1);   // gone by the time the player stands in it
   }
 
-  function updateHud(a) {
+  function updateHud(a, dt = 0) {
     const act = mission.action(), target = goal?.targets[0]; document.body.classList.toggle('talking', !!mission.talk);
     marker.visible = goal ? !!target && !mission.busy : true;
-    if (target) { marker.position.set(target.x, world.groundAt(target.x, target.z), target.z); ringMat.color.setRGB(3, 0.6, 1.4); beamMat.color.set(0xa8325e); beamMat.opacity *= clamp((Math.hypot(target.x - player.x, target.z - player.z) - 2) / 14, 0.12, 1); } else if (!goal) setMarker(errand.spot, !!errand.stage);
-    const v = player.vehicle, near = !v && !mission.where && nearest(), liftAct = !v && world.tower.liftAction(player.x, player.z, player.y);
-    const prompts = act ? [['use', act.label], ['run', 'Run']] : liftAct ? [['use', liftAct.label], ['run', 'Run']] : v ? [['use', 'Get out'], ['handbrake', 'Handbrake'], ['horn', 'Horn'], ['radio', 'Radio']] : [...(near ? [['use', `Drive the ${near.T.name.toLowerCase()}`]] : []), ['run', 'Run'], ['jump', 'Jump']];
+    if (target) { marker.position.set(target.x, world.groundAt(target.x, target.z), target.z); ringMat.color.setRGB(3, 0.6, 1.4); beamMat.color.set(0xa8325e); } else if (!goal) setMarker(errand.spot, !!errand.stage);
+    const v = player.vehicle, near = !v && !mission.where && nearest(), liftAct = !v && world.tower.liftAction(player.x, player.z, player.y), doorAct = !v && !mission.where && world.tower.doorAction(player.x, player.z, player.y, state.camYaw);
+    // The first two doors teach the button. After that a shut door only reminds a player who stands at it for a while.
+    state.doorWait = doorAct && !doorAct.door.open ? (state.doorWait || 0) + dt : 0;
+    const showDoor = doorAct && (state.doorsUsed < 4 || state.doorWait > 3);
+    const offer = act?.label || liftAct?.label || (showDoor && doorAct.label) || (near && !doorAct && `Drive the ${near.T.name.toLowerCase()}`) || '';
+    // Reminders of the basic keys step aside once the player has had time to learn them. The pause menu keeps the full list.
+    const prompts = mission.busy ? [] : v ? (state.driveTime < 40 ? [['use', 'Get out'], ['handbrake', 'Handbrake'], ['horn', 'Horn'], ['radio', 'Radio'], ['view', 'First or third person']] : []) : state.footTime < 60 ? [['run', 'Run'], ['jump', 'Jump'], ['view', 'First or third person']] : [];
+    const upstairs = !v && player.y > 3 && world.tower.contains(player.x, player.z, 0.3);
     const d = errand.spot ? Math.round(Math.hypot(errand.spot.x - player.x, errand.spot.z - player.z)) : 0;
     hud.update({
       district: world.district(player.x, player.z), street: world.placeName(player.x, player.z, player.y), hour: state.hour, cash: state.cash, driving: !!v, kmh: v ? v.speed * 3.6 : 0, rev: v ? clamp(Math.abs(v.forward) / v.T.top, 0, 1) : 0,
-      car: v ? v.T.name : '', radio: audio.radioOn ? ['Raat FM', 'Bijli Beats'][audio.station] : '', prompts, player,
-      task: goal ? goal.text + (target ? ` · ${Math.round(Math.hypot(target.x - player.x, target.z - player.z))} m` : '') : errand.stage === 0 ? `Delivery run: collect the parcel from ${errand.spot.name} · ${d} m` : `Deliver the parcel to ${errand.spot.name} · ${d} m · ${THEME.currency}${errand.pay}`,
+      car: v ? v.T.name : '', radio: audio.radioOn ? ['Raat FM', 'Bijli Beats'][audio.station] : '', prompts, offer: mission.busy ? '' : offer, player, heading: state.first && !v ? state.camYaw : player.h,
+      task: upstairs ? (goal ? 'Lift ya seedhi se neeche jao. Phir: ' + goal.text : 'Take the lift or the stairs down to the street') : goal ? goal.text + (target ? ` · ${Math.round(Math.hypot(target.x - player.x, target.z - player.z))} m` : '') : errand.stage === 0 ? `Delivery run: collect the parcel from ${errand.spot.name} · ${d} m` : `Deliver the parcel to ${errand.spot.name} · ${d} m · ${THEME.currency}${errand.pay}`,
       blips: goal ? goal.targets.map((t) => ({ ...t, color: '#ff5f9a' })) : errand.spot ? [{ x: errand.spot.x, z: errand.spot.z, color: errand.stage ? '#19d3c5' : '#ffa51f' }] : [],
     });
   }
 
   function frame(dt, render = true) {
-    const a = input.poll(), hit = input.hit;
+    const a = input.poll(); let hit = input.hit;
     if (override) Object.assign(a, override.a), Object.assign(hit, override.hit || {});
-    if (menu.open) menu.input(hit);
+    if (menu.open) { menu.input(hit); hit = {}; }                    // a button that worked the menu must not also act in the game
     else if (hit.pause) pause();
     if (!state.paused) {
       stepAcc = Math.min(stepAcc + dt, 0.1);
@@ -302,7 +359,7 @@ async function boot() {
       if (player.stepSound) audio.step(player.speed > 3);
       const honk = traffic.vehicles.some((c) => c.ai?.honk && (c.x - player.x) ** 2 + (c.z - player.z) ** 2 < 1600);
       audio.update({ driving: !!v, rev: v ? Math.abs(v.forward) / v.T.top : 0, throttle: v ? v.throttle : 0, speed: v ? v.speed : 0, slip: v ? v.slip : 0, horn: (v && a.horn) || honk, night: sky.night, club: mission.where === places.club ? 0.42 * places.club.power : 0 });
-      updateCamera(dt, a); updateHud(a);
+      updateCamera(dt, a); updateCockpit(v); updateHud(a, dt);
       saveTick += dt; if (saveTick > 20) { saveTick = 0; persist(); }
     } else if (!state.started) {
       // Slow fly-round behind the title.

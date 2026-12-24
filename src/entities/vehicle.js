@@ -2,16 +2,17 @@
 import * as THREE from 'three';
 import { clamp, damp, lerp, wrapAngle } from '../core/math.js';
 
+// seat: [x, y, z] of the driver's hips. The car's right-hand side is -x, and cars here are right-hand drive.
 export const TYPES = {
-  hatch: { name: 'Hatchback', len: 3.75, wid: 1.66, h: 1.5, wb: 2.4, wr: 0.29, top: 40, acc: 7.5, mass: 950, seat: [0.36, 0.62, -0.1],
+  hatch: { name: 'Hatchback', len: 3.75, wid: 1.66, h: 1.5, wb: 2.4, wr: 0.29, top: 40, acc: 7.5, mass: 950, seat: [-0.36, 0.62, -0.1],
     hull: [[-1.86, 0.3], [1.82, 0.3], [1.88, 0.52], [1.8, 0.78], [0.9, 0.9], [-1.78, 0.95], [-1.88, 0.6]], cabin: [[-1.72, 0.92], [0.78, 0.88], [0.18, 1.46], [-1.5, 1.48]] },
-  sedan: { name: 'Sedan', len: 4.4, wid: 1.72, h: 1.45, wb: 2.6, wr: 0.3, top: 47, acc: 8.5, mass: 1150, seat: [0.37, 0.6, -0.15],
+  sedan: { name: 'Sedan', len: 4.4, wid: 1.72, h: 1.45, wb: 2.6, wr: 0.3, top: 47, acc: 8.5, mass: 1150, seat: [-0.37, 0.6, -0.15],
     hull: [[-2.18, 0.3], [2.14, 0.3], [2.2, 0.5], [2.1, 0.76], [1.05, 0.88], [-1.3, 0.92], [-2.15, 0.86], [-2.2, 0.55]], cabin: [[-1.38, 0.9], [0.95, 0.86], [0.3, 1.42], [-0.85, 1.43]] },
-  suv: { name: 'SUV', len: 4.45, wid: 1.84, h: 1.78, wb: 2.65, wr: 0.36, top: 44, acc: 8, mass: 1600, seat: [0.4, 0.82, -0.1],
+  suv: { name: 'SUV', len: 4.45, wid: 1.84, h: 1.78, wb: 2.65, wr: 0.36, top: 44, acc: 8, mass: 1600, seat: [-0.4, 0.82, -0.1],
     hull: [[-2.2, 0.42], [2.16, 0.42], [2.22, 0.7], [2.14, 1.02], [1.15, 1.12], [-2.12, 1.14], [-2.22, 0.75]], cabin: [[-2.06, 1.12], [1.02, 1.1], [0.42, 1.74], [-1.9, 1.76]] },
   auto: { name: 'Auto', len: 2.7, wid: 1.34, h: 1.72, wb: 1.95, wr: 0.22, top: 20, acc: 4.5, mass: 420, seat: [0, 0.7, 0.2], three: true,
     hull: [[-1.3, 0.3], [0.85, 0.3], [1.32, 0.42], [1.25, 0.82], [0.9, 0.9], [-1.3, 0.9]], cabin: null },
-  bus: { name: 'City bus', len: 10.4, wid: 2.5, h: 3.05, wb: 5.6, wr: 0.48, top: 26, acc: 3.6, mass: 9000, seat: [0.7, 1.35, 3.9],
+  bus: { name: 'City bus', len: 10.4, wid: 2.5, h: 3.05, wb: 5.6, wr: 0.48, top: 26, acc: 3.6, mass: 9000, seat: [-0.7, 1.35, 3.9],
     hull: [[-5.2, 0.42], [5.14, 0.42], [5.2, 0.9], [5.2, 2.96], [5.0, 3.04], [-5.1, 3.04], [-5.2, 2.9]], cabin: null },
 };
 
@@ -96,7 +97,7 @@ export class Vehicle {
     const g = (this.group = new THREE.Group());
     const shell = (this.shell = new THREE.Group()); g.add(shell);
     const add = (geo, mat, cast = false) => { const m = new THREE.Mesh(geo, mat); m.castShadow = cast; m.receiveShadow = false; shell.add(m); return m; };
-    add(G.body, M.paint(paint), true); add(G.trim, M.trim()); add(G.glass, M.glass());
+    add(G.body, M.paint(paint), true); add(G.trim, M.trim()); this.glass = add(G.glass, M.glass());
     this.head = add(G.head, M.headOff()); this.tail = add(G.tail, M.tail());
     this.wheels = G.wheels.map(([x, z, front]) => { const w = new THREE.Mesh(G.wheel, M.wheel()); w.position.set(x, T.wr, z); w.castShadow = true; w.userData.front = front; g.add(w); return w; });
     const blob = new THREE.Mesh(once('blobGeo', () => new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2)), once('blobMat', () => new THREE.MeshBasicMaterial({ map: tex.glow, color: 0x000000, transparent: true, opacity: 0.5, depthWrite: false })));
