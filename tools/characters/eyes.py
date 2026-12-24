@@ -5,12 +5,12 @@ import numpy as np
 import mh
 
 
-def iris_texture(rng, col=(30, 17, 11), size=512, iris=0.47, glint=0.0):
+def iris_texture(rng, col=(30, 17, 11), size=512, iris=0.47, glint=0.0, white=(158, 146, 140)):
     """Front-projected eye: radius 1 = the eyeball's silhouette."""
     y, x = np.mgrid[0:size, 0:size].astype(np.float32)
     x, y = (x + 0.5) / size * 2 - 1, (y + 0.5) / size * 2 - 1
     r, a = np.hypot(x, y), np.arctan2(y, x)
-    scl = np.array([158, 146, 140], np.float32)
+    scl = np.array(white, np.float32)
     img = np.ones((size, size, 3), np.float32) * scl
     img -= np.clip(r - 0.42, 0, 1)[..., None] * np.array([26, 62, 62], np.float32)
     v = np.zeros((size, size), np.uint8)
@@ -54,7 +54,7 @@ def build(b):
     m = b.mat("eye", tex, roughness=0.45)
     mc = b.mat("cornea", factor=(0, 0, 0, 0.12), roughness=0.02, alphaMode="BLEND")
     IR = 0.47
-    tex = iris_texture(r, s.get("eyes", {}).get("color", (30, 17, 11)), iris=IR * s.get("eyes", {}).get("iris", 1.0), glint=s.get("eyes", {}).get("glint", 0.0))
+    tex = iris_texture(r, s.get("eyes", {}).get("color", (30, 17, 11)), iris=IR * s.get("eyes", {}).get("iris", 1.0), glint=s.get("eyes", {}).get("glint", 0.0), white=s.get("eyes", {}).get("white", (158, 146, 140)))
     m = b.mat("eye", tex, roughness=0.45)
     for side in ("l", "r"):
         i = base.verts(f"helper-{side}-eye")
