@@ -45,8 +45,13 @@ export function buildFacade(tower, tex, uniforms, detail = 2) {
       }
       // Rails and side walls round the balconies the tower data only gives a front panel to.
       if (F.front && k > 0 && detail >= 1) for (const bx of k === HOME ? [-6] : [-6, 6]) {
-        box(bx, y0 + 1.085, 1.47, 5.5, 0.05, 0.1, STEEL);
-        for (const s of [-1, 1]) { box(bx + s * 2.67, y0 + 0.525, 0.75, 0.06, 1.05, 1.5, 0xbfc5c8); box(bx + s * 2.67, y0 + 1.085, 0.75, 0.1, 0.05, 1.5, STEEL); }
+        box(bx, y0 + 1.085, 1.49, 5.6, 0.07, 0.16, TRIM);                                           // white handrail
+        for (const s of [-1, 1]) { box(bx + s * 2.67, y0 + 0.525, 0.75, 0.06, 1.05, 1.5, 0xbfc5c8); box(bx + s * 2.69, y0 + 1.085, 0.75, 0.14, 0.07, 1.56, TRIM); }
+        box(bx, y0 + 0.06, 1.52, 5.6, 0.12, 0.1, TRIM);                                             // kerb the balusters stand on
+        if (detail >= 2) {                                                                          // white balusters across the front and down both sides
+          for (let u = -2.66; u <= 2.67; u += 0.19) box(bx + u, y0 + 0.58, 1.53, 0.075, 0.94, 0.075, TRIM);
+          for (const s of [-1, 1]) for (let d = 0.12; d < 1.5; d += 0.19) box(bx + s * 2.73, y0 + 0.58, d, 0.075, 0.94, 0.075, TRIM);
+        }
         if (detail >= 2 && hash(bx, k, 9) < 0.45) box(bx + 1.6, y0 + 0.32, 1.05, 0.8, 0.56, 0.3, AC);
       }
     }
