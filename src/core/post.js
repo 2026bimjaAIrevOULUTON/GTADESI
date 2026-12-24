@@ -84,10 +84,11 @@ const MIX_FRAG = `
       vec2 uv = vUv + vec2(float(x), float(y)) * uTexel; float k = 1.0 / (1.0 + abs(texture2D(tDepth, uv).x - d0) * 6000.0);
       sum += texture2D(tAO, uv).x * k; w += k;
     }
-    float ao = mix(1.0, sum / w, uStrength);
+    // People mark themselves with a half alpha (see rig.js): only a light touch there, so faces do not go blotchy.
+    float ao = mix(1.0, sum / w, uStrength * (c.a < 0.75 ? 0.2 : 1.0));
     // Bright and glowing things keep their light.
     float l = max(c.r, max(c.g, c.b));
-    gl_FragColor = vec4(c.rgb * mix(ao, 1.0, smoothstep(1.2, 3.0, l)), c.a);
+    gl_FragColor = vec4(c.rgb * mix(ao, 1.0, smoothstep(1.2, 3.0, l)), 1.0);
   }`;
 
 /** Renders the scene, then lays ambient occlusion over it. Takes the place of the plain render pass. */

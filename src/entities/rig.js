@@ -46,6 +46,19 @@ export function loadCharacter(id, base = 'characters/') {
   return job;
 }
 
+/**
+ * Marks a character material so the picture knows where people are: it writes 0.5 into the unused alpha of the frame.
+ * The ambient occlusion pass eases off there, because on faces and necks it reads hair cards as deep creases and paints dark blotches.
+ */
+function tag(m) {
+  if (m.userData.person || m.transparent || m.alphaToCoverage || m.alphaTest > 0 || /^hair/i.test(m.name)) return m;      // hair needs its alpha for soft edges
+  const before = m.onBeforeCompile, key = m.customProgramCacheKey;
+  m.onBeforeCompile = function (sh, r) { before?.call(this, sh, r); sh.fragmentShader = sh.fragmentShader.replace(/\}\s*$/, '  gl_FragColor.a = 0.5;\n}'); };
+  m.customProgramCacheKey = function () { return `${key ? key.call(this) : ''}|person`; };
+  m.userData.person = true; m.needsUpdate = true;
+  return m;
+}
+
 function makePack(id, gltf, data) {
   const scene = gltf.scene; scene.updateMatrixWorld(true);
   const box = new THREE.Box3().setFromObject(scene), tall = box.max.y - box.min.y || 1;
@@ -58,7 +71,7 @@ function makePack(id, gltf, data) {
   scene.traverse((o) => {
     if (!o.isMesh) return;
     o.castShadow = true; o.frustumCulled = false;
-    const one = (m) => { if (/^hair/i.test(m.name) && o.geometry.getAttribute('_strand')) o.geometry.setAttribute('strand', o.geometry.getAttribute('_strand')); return upgrade(m); };
+    const one = (m) => { if (/^hair/i.test(m.name) && o.geometry.getAttribute('_strand')) o.geometry.setAttribute('strand', o.geometry.getAttribute('_strand')); return tag(upgrade(m)); };
     o.material = Array.isArray(o.material) ? o.material.map(one) : one(o.material);
   });
   return { id, scene, clips, height: data.height || tall, scale: (data.height || tall) / tall, lift: -box.min.y, name: data.name || id };
