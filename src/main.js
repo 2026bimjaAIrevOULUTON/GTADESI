@@ -182,7 +182,7 @@ async function boot() {
 
   function simulate(dt, a, hit) {
     state.time += dt; state.hour = live.clock ?? (state.hour + (dt * THEME.minutesPerSecond) / 60) % 24;
-    if (hit.time && settings.clock) hud.toast('The clock follows real Noida time. Change it in Settings to skip ahead.');
+    if (hit.time && live.clock != null) hud.toast('The clock follows real Noida time. Change it in Settings to skip ahead.');
     else if (hit.time) { state.hour = (state.hour + 3) % 24; hud.toast('Three hours later'); }
     mission.update(dt, hit); if (mission.busy) { a = STILL; hit = {}; }
     const v = player.vehicle, act = mission.action(), below = !!mission.where;
@@ -401,7 +401,7 @@ async function boot() {
       state.time += dt; traffic.update(dt, state.time, player, sky.night); for (const c of traffic.vehicles) c.step(dt, world); collideVehicles(traffic.vehicles);
       player.person.animate(dt, 0, 'ground');
     }
-    if (settings.clock) state.hour = live.clock;
+    live.holdClock(!!mission.event); state.hour = live.clock ?? state.hour;       // a dated night keeps its own hour
     live.update(dt, state.hour, state.time, camera, !!mission.where || world.indoors(camera.position.x, camera.position.z, camera.position.y - 1.5)); city.draw(dt, performance.now() / 1000, input.usingPad);
     sky.update(state.hour, state.time, state.started ? player : camera.position);
     skyLight?.apply(scene, state.hour, state.started && world.indoors(player.x, player.z, player.y));
