@@ -113,7 +113,6 @@ export class Vehicle {
     if (this.asleep) return;
     const T = this.T, sn = Math.sin(this.h), cs = Math.cos(this.h);
     let vf = this.vx * sn + this.vz * cs, vl = this.vx * cs - this.vz * sn;
-    const onKerb = world.groundAt(this.x, this.z) > 0.05;
     // Engine, brakes and reverse.
     if (this.throttle > 0) vf += this.throttle * T.acc * (vf < 0 ? 1.6 : Math.max(0, 1 - (vf / T.top) ** 2)) * dt;
     if (this.brake > 0) {
@@ -121,7 +120,7 @@ export class Vehicle {
       else vf -= this.brake * T.acc * 0.7 * Math.max(0, 1 + vf / (T.top * 0.3)) * dt;
     }
     this.braking = this.brake > 0.1 && vf > 0.6 || this.handbrake;
-    vf -= vf * (0.04 + 0.012 * Math.abs(vf) * 0.08 + (onKerb ? 0.25 : 0)) * dt * 3;
+    vf -= vf * (0.04 + 0.012 * Math.abs(vf) * 0.08) * dt * 3;
     if (this.throttle === 0 && this.brake === 0) vf -= Math.sign(vf) * Math.min(Math.abs(vf), 0.7 * dt);
     if (this.handbrake) vf -= Math.sign(vf) * Math.min(Math.abs(vf), 9 * dt);
     // Steering eases off with speed, so the car stays steady on a straight.

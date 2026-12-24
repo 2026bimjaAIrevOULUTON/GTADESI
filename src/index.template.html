@@ -59,11 +59,45 @@ h2 { font: 700 44px/1 var(--display); margin: 0 0 18px; text-transform: uppercas
 .items button.sel { color: var(--text); border-left-color: var(--saffron); background: linear-gradient(90deg, rgba(255, 165, 31, 0.18), transparent); }
 .items em { font: 500 18px/1 var(--display); font-style: normal; color: var(--teal); font-variant-numeric: tabular-nums; }
 .padline { margin: 22px 0 0; font-size: 14px; color: var(--dim); max-width: 44ch; }
+.credit { margin: 10px 0 0; font-size: 12px; color: var(--dim); opacity: 0.85; }
 .controls { margin-bottom: 14px; max-height: 52vh; overflow: auto; }
 .controls table { border-collapse: collapse; width: 100%; font-size: 15px; }
 .controls th { text-align: left; font: 500 12px/1 var(--display); letter-spacing: 0.14em; text-transform: uppercase; color: var(--saffron); padding: 0 12px 8px 0; }
 .controls td { padding: 5px 12px 4px 0; border-top: 1px solid var(--line); }
 .controls td:first-child { color: var(--dim); }
+#fade { position: fixed; inset: 0; background: #07060a; display: grid; place-items: center; text-align: center; padding: 24px; font: 700 clamp(26px, 4vw, 44px)/1.15 var(--display); color: var(--text); opacity: 0; pointer-events: none; transition: opacity 0.28s; }
+#fade.on { opacity: 1; }
+#talk { --who: var(--saffron); position: fixed; left: 50%; bottom: max(26px, env(safe-area-inset-bottom)); width: min(820px, calc(100vw - 40px)); transform: translate(-50%, 14px); padding: 18px 22px 14px; background: rgba(13, 10, 14, 0.84); border-radius: 12px; border-left: 4px solid var(--who); opacity: 0; pointer-events: none; transition: opacity 0.2s, transform 0.2s; backdrop-filter: blur(10px); }
+body.playing #talk.on { opacity: 1; transform: translate(-50%, 0); }
+.who { font: 700 21px/1 var(--display); letter-spacing: 0.03em; color: var(--who); }
+.line { margin: 6px 0 0; font: 400 20px/1.45 var(--body); min-height: 2.9em; text-wrap: pretty; }
+.choices { display: flex; flex-direction: column; gap: 4px; }
+.choices:not(:empty) { margin-top: 8px; }
+.choice { display: flex; gap: 12px; align-items: baseline; padding: 8px 12px 6px; border-radius: 8px; font: 400 17px/1.35 var(--body); color: #cfcac0; background: rgba(255, 255, 255, 0.05); }
+.choice b { font: 700 15px/1 var(--display); color: var(--dim); }
+.choice.sel { color: #14100e; background: var(--saffron); }
+.choice.sel b { color: #14100e; }
+.more { margin-top: 8px; text-align: right; font: 400 13px/1.2 var(--body); color: var(--dim); min-height: 1.2em; }
+.meter { position: absolute; right: 16px; top: -40px; display: flex; align-items: center; gap: 3px; font: 600 14px/1 var(--body); text-shadow: 0 1px 6px #000; }
+.meter span { margin-right: 6px; }
+.meter i { width: 27px; height: 27px; }
+.meter svg { width: 100%; height: 100%; fill: rgba(255, 255, 255, 0.2); transition: fill 0.3s; filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.6)); }
+.meter .on svg { fill: #ff9a12; }
+.meter .on circle { fill: #c9520a; }
+.meter .pass { margin-left: 5px; }
+body.talking .prompts, body.talking .task, body.talking .map, body.talking .toasts { visibility: hidden; }
+#watch { position: fixed; left: 50%; top: 74px; transform: translateX(-50%); display: flex; align-items: center; gap: 10px; padding: 8px 14px; border-radius: 10px; background: var(--panel); opacity: 0; pointer-events: none; transition: opacity 0.25s; font: 600 14px/1 var(--body); }
+body.playing #watch.on { opacity: 1; }
+#watch svg { width: 34px; fill: none; stroke: var(--teal); stroke-width: 4; }
+#watch circle { fill: var(--teal); stroke: none; }
+#watch.hot svg { stroke: #ff5a4a; }
+#watch.hot circle { fill: #ff5a4a; }
+body.scene #hud > div { visibility: hidden; }
+#watch.beat { top: auto; bottom: 24%; }
+#watch.beat svg { display: none; }
+#watch.beat div { width: 260px; height: 12px; }
+#watch div { width: 130px; height: 6px; border-radius: 3px; background: rgba(255, 255, 255, 0.18); overflow: hidden; }
+#watch i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, var(--teal), var(--saffron) 55%, #ff5a4a); }
 @media (max-width: 720px) { .map { width: 118px; height: 118px; } .street { font-size: 22px; } .task { top: auto; bottom: 150px; } .kmh b { font-size: 54px; } }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
 </style>
@@ -71,8 +105,11 @@ h2 { font: 700 44px/1 var(--display); margin: 0 0 18px; text-transform: uppercas
 <body>
 <canvas id="game" tabindex="0"></canvas>
 <div id="hud"></div>
+<div id="watch"></div>
+<div id="talk"></div>
+<div id="fade"></div>
 <div id="menu"></div>
-<div id="boot">BUILDING THE CITY</div>
+<div id="boot">LOADING SECTOR 76</div>
 <noscript>This game needs JavaScript switched on.</noscript>
 <script>
 /*BUNDLE*/

@@ -3,6 +3,10 @@ import assert from 'node:assert/strict';
 import { createTower, FH, HOME, BASE } from '../../src/world/tower.js';
 import { createWorld } from '../../src/world/index.js';
 import { THEME } from '../../src/theme.js';
+import { installMapShim } from './mapshim.mjs';
+
+installMapShim();
+const w = await createWorld(THEME, { radius: 520 });
 
 for (const heading of [0, 0.7, Math.PI / 2]) {
   const t = createTower({ x: 40, z: -25, heading });
@@ -49,7 +53,7 @@ for (const heading of [0, 0.7, Math.PI / 2]) {
 }
 
 test('the world sends height-aware questions to the tower', () => {
-  const w = createWorld(THEME), s = w.spawn;
+  const s = w.spawn;
   assert.equal(w.groundAt(s.x, s.z, s.y), s.y);
   assert.ok(w.groundAt(s.x, s.z) < 1, 'without a height you get the street level');
   assert.equal(w.placeName(s.x, s.z, s.y), 'Home · Balcony');

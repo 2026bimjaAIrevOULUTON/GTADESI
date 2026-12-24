@@ -6,20 +6,25 @@ import { createPost, LOOKS } from './core/post.js';
 import { clamp, damp, lerp, lerpAngle, wrapAngle, rng } from './core/math.js';
 import { createWorld } from './world/index.js';
 import { makeTextures } from './world/textures.js';
-import { buildCity } from './world/city.js';
+import { buildBoards } from './world/boards.js';
+import { WorldView } from '../world/view.js';
 import { Sky } from './world/sky.js';
 import { buildTower } from './world/towerview.js';
 import { Player } from './entities/player.js';
+import { loadCharacter, makePerson } from './entities/rig.js';
 import { Traffic } from './entities/traffic.js';
 import { collideVehicles } from './entities/vehicle.js';
 import { Hud, Menu } from './ui/hud.js';
+import { LaalBahi } from './missions/laalbahi.js';
+import { CAST_IDS } from './entities/cast.js';
+import { makePlaces } from './missions/places.js';
 
 const TEST = /[?&#]test/.test(location.href);
 const SAVE_KEY = 'gtadesi.save.v1';
 const QUALITY = [
-  { ratio: 0.8, shadow: 1024, smooth: 0, bloom: false, cars: 14, peds: 14, parkedSkip: 3, lamps: 2 },
-  { ratio: 1, shadow: 2048, smooth: 4, bloom: true, cars: 22, peds: 24, parkedSkip: 2, lamps: 4 },
-  { ratio: 1.5, shadow: 4096, smooth: 4, bloom: true, cars: 28, peds: 34, parkedSkip: 1, lamps: 6 },
+  { ratio: 0.8, shadow: 1024, smooth: 0, bloom: false, cars: 12, peds: 12, parkedSkip: 3, lamps: 2, radius: 650, near: 300 },
+  { ratio: 1, shadow: 2048, smooth: 4, bloom: true, cars: 20, peds: 22, parkedSkip: 2, lamps: 4, radius: 950, near: 440 },
+  { ratio: 1.5, shadow: 4096, smooth: 4, bloom: true, cars: 26, peds: 32, parkedSkip: 1, lamps: 6, radius: 1200, near: 520 },
 ];
 const store = {
   load() { try { return JSON.parse(localStorage.getItem(SAVE_KEY)) || {}; } catch { return {}; } },
@@ -38,14 +43,26 @@ async function boot() {
   renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.outputColorSpace = THREE.SRGBColorSpace;
 
   const scene = new THREE.Scene();
-  const camera = new THREE.PerspectiveCamera(60, 1, 0.15, 900);
-  const world = createWorld(THEME), tex = await makeTextures(THEME, world.tower);
+  const camera = new THREE.PerspectiveCamera(60, 1, 0.15, 1500);
+  const bootEl = document.getElementById('boot');
+  const world = await createWorld(THEME, { radius: Q.radius, onProgress: (t) => { bootEl.textContent = t; } }), tex = await makeTextures(THEME, world.tower);
+  const places = makePlaces(); for (const p of Object.values(places)) { if (!p.indoor) p.y = world.groundAt(p.x, p.z); world.addPlace(p); }
+  THEME.credit = world.credit;
   const uniforms = { night: { value: 0 } };
-  const city = buildCity(world.layout, tex, THEME, uniforms); scene.add(city.root);
+  // The real map: drawn by the map's own light renderer, a tile at a time.
+  const view = new WorldView(THREE, world.map, scene, { near: Q.near });
+  while (view.update(world.spawn.x, world.spawn.z) > 0) { /* build everything round the start before the first frame */ }
+  const boards = buildBoards(world); scene.add(boards.group);
   const towerView = buildTower(world.tower, tex, uniforms); scene.add(towerView.group);
   const sky = new Sky(scene, renderer);
-  const player = new Player(THEME, world); scene.add(player.group);
-  const traffic = new Traffic(scene, world, THEME, tex, Q);
+  // Rigged characters load from the characters/ folder when they are there. ?player=id swaps the player's model for a check.
+  const cast = THEME.characters, pick = new URLSearchParams(location.search).get('player');
+  const [playerPack, homePack, ...streetPacks] = await Promise.all([pick || cast.player, cast.home?.id, ...cast.street].map((id) => loadCharacter(id)));
+  const player = new Player(THEME, world, playerPack); scene.add(player.group);
+  const traffic = new Traffic(scene, world, THEME, tex, Q, streetPacks.filter(Boolean));
+  // Someone at home: she stands in the living room of the flat.
+  const home = cast.home && makePerson(homePack, { skin: 0xb9805a, top: 0xc75b7a, legs: 0xe9e2d0, kurta: true, longHair: true, height: 0.95, shoes: 0xd8d2c6 });
+  if (home) { const T = world.tower, [hx, hz] = T.toWorld(7.4, 5.2); home.root.position.set(hx, T.levelY(7), hz); home.root.rotation.y = T.heading + 2.6; scene.add(home.root); }
   const input = new Input(canvas), audio = new Audio(), hud = new Hud(THEME, world);
   const post = createPost(renderer, scene, camera, Q.smooth);
   const R = rng(Date.now() & 0xffff);
@@ -63,7 +80,10 @@ async function boot() {
   const starter = traffic.spawn('sedan', world.spawn.car.x, world.spawn.car.z, world.spawn.car.h); starter.parked = true;
 
   // ---------- errands: something to do until the story arrives ----------
-  const spots = world.layout.stalls.map((s) => ({ x: s.x + Math.sin(s.r) * 2.3, z: s.z + Math.cos(s.r) * 2.3 })).filter((s) => world.collide(s.x, s.z, 0.5).length === 0);
+  // Stops are the shops the map lists, the society gates, and a few street corners further out.
+  const spots = boards.boards.map((b) => ({ ...b.stop, name: `the ${b.kind}` }));
+  for (const g of world.info.gates) { const r = world.map.nearestRoad(g.x, g.z, 40); if (r) spots.push({ x: r.laneX, z: r.laneZ, name: `Gate ${g.number}` }); }
+  for (let k = 0; k < 14; k++) { const q = world.roads.random(world.spawn.x, world.spawn.z, 250, 800, () => R.next(), (g) => g.cls <= 6); if (q) spots.push({ x: q.x + q.dz * 1.5, z: q.z - q.dx * 1.5, name: world.map.streetName(q.x, q.z) || 'the street corner' }); }
   const marker = new THREE.Group();
   const ringMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(3, 1.6, 0.2), toneMapped: false, transparent: true, opacity: 0.9 });
   const beamMat = new THREE.MeshBasicMaterial({ color: 0xffa51f, transparent: true, opacity: 0.16, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false });
@@ -73,10 +93,16 @@ async function boot() {
   const errand = { stage: 0, spot: null, from: null, pay: 0 };
   const setMarker = (s, drop) => { errand.spot = s; marker.position.set(s.x, world.groundAt(s.x, s.z), s.z); ringMat.color.setRGB(drop ? 0.2 : 3, drop ? 2.6 : 1.6, drop ? 2.4 : 0.2); beamMat.color.set(drop ? 0x19d3c5 : 0xffa51f); };
   const nextErrand = () => {
-    let s; do { s = R.pick(spots); } while (Math.hypot(s.x - player.x, s.z - player.z) < 60);
+    let s; do { s = R.pick(spots); } while (Math.hypot(s.x - player.x, s.z - player.z) < 60 && spots.length > 1);
     errand.stage = 0; setMarker(s, false);
   };
   nextErrand();
+
+  // ---------- story ----------
+  const castPacks = Object.fromEntries(await Promise.all(CAST_IDS.map(async (id) => [id, await loadCharacter(id)])));
+  const mission = new LaalBahi({ packs: { ...castPacks, wife: castPacks.wife || homePack }, scene, world, places, tex, theme: THEME, player, hud, audio, input, state, sky: () => sky, save: () => persist() }, saved.mission);
+  const STILL = { moveX: 0, moveY: 0, lookX: 0, lookY: 0, lookDX: 0, lookDY: 0, run: false, throttle: 0, brake: 0, steer: 0, handbrake: false, horn: false, lookBack: false };
+  let goal = null, roomLit = [];
 
   // ---------- menus ----------
   const applySettings = (what) => {
@@ -85,13 +111,15 @@ async function boot() {
     if (what === 'quality') hud.toast('Some graphics changes apply the next time you open the game.');
     persist();
   };
-  const persist = () => store.save({ settings, cash: state.cash, hour: state.hour, runs: state.runs, x: player.vehicle ? player.vehicle.x : player.x, z: player.vehicle ? player.vehicle.z : player.z });
+  const persist = () => store.save({ settings, cash: state.cash, hour: state.hour, runs: state.runs, mission: mission.data(), x: player.vehicle ? player.vehicle.x : player.x, z: player.vehicle ? player.vehicle.z : player.z });
   const resume = () => { state.paused = false; state.started = true; menu.hide(); audio.start(); audio.suspend(false); input.lockPointer(); document.body.classList.add('playing'); };
   const pause = () => { if (!state.started) return; state.paused = true; menu.show('pause'); audio.suspend(true); input.unlockPointer(); document.body.classList.remove('playing'); persist(); };
   const menu = new Menu(THEME, settings, {
-    play: () => { resume(); hud.toast('You are home. Take the lift or the stairs down, then follow the orange beam.'); },
+    play: () => { resume(); if (mission.night.due()) mission.night.start(); else hud.toast(mission.event ? 'Jhilmil ki Christmas abhi chal rahi hai. Raghu wait kar raha hai.' : mission.active ? 'Raghu ka phone: "Bhai, neeche aa. Gate 3, chai stall. Teen raat ka hisaab hai."' : 'You are home. Take the lift or the stairs down, then follow the orange beam.'); },
+    event: () => { resume(); mission.night.toggle(); }, eventItem: () => mission.night.item(),
+    story: () => mission.toggle(), storyItem: () => mission.storyItem(),
     resume, settings: applySettings, tick: () => audio.tick(), rumble: () => input.rumble(0.6, 0.6, 180),
-    reset: () => { if (player.vehicle) player.exit(scene); player.place(world.spawn.x, world.spawn.z, world.spawn.h, world.spawn.y); resume(); },
+    reset: () => { mission.leaveInterior(); if (player.vehicle) player.exit(scene); player.place(world.spawn.x, world.spawn.z, world.spawn.h, world.spawn.y); resume(); },
   });
   input.onDeviceChange = (pad) => hud.setPad(pad);
   input.onPad = (on, id) => {
@@ -119,12 +147,14 @@ async function boot() {
   function simulate(dt, a, hit) {
     state.time += dt; state.hour = (state.hour + (dt * THEME.minutesPerSecond) / 60) % 24;
     if (hit.time) { state.hour = (state.hour + 3) % 24; hud.toast('Three hours later'); }
-    const v = player.vehicle;
+    mission.update(dt, hit); if (mission.busy) { a = STILL; hit = {}; }
+    const v = player.vehicle, act = mission.action(), below = !!mission.where;
     world.update(dt);
     if (world.tower.lift.arrived) { world.tower.lift.arrived = false; audio.chime(true); }
     const liftAct = !v && world.tower.liftAction(player.x, player.z, player.y);
-    if (hit.use && liftAct) { liftAct.go(); audio.door(); }
-    else if (hit.use) {
+    if (hit.use && act) act.run();
+    else if (hit.use && liftAct) { liftAct.go(); audio.door(); }
+    else if (hit.use && !below) {
       if (v) { if (v.speed < 3) { if (player.exit(scene)) audio.door(); else hud.toast('No room to get out here'); } else hud.toast('Slow down to get out'); }
       else { const n = nearest(); if (n) { player.enter(n); n.parked = false; audio.door(); state.lookIdle = 9; } }
     }
@@ -138,19 +168,20 @@ async function boot() {
     for (const c of traffic.vehicles) c.step(dt, world);
     collideVehicles(traffic.vehicles);
     // Cars push a player on foot aside.
-    if (!player.vehicle) for (const c of traffic.vehicles) {
+    if (!player.vehicle && !below) for (const c of traffic.vehicles) {
       if (Math.abs(c.x - player.x) + Math.abs(c.z - player.z) > 8) continue;
       for (const off of c.probes) { const cx = c.x + Math.sin(c.h) * off, cz = c.z + Math.cos(c.h) * off, dx = player.x - cx, dz = player.z - cz, d = Math.hypot(dx, dz), min = c.radius + 0.3; if (d < min && d > 1e-3) player.push(dx / d, dz / d, min - d); }
     }
     if (player.vehicle) { player.x = player.vehicle.x; player.z = player.vehicle.z; player.y = player.vehicle.y; player.h = player.vehicle.h; }
 
     // Errand: reach the beam, then carry the parcel to the next one.
-    const s = errand.spot, speed = player.vehicle ? player.vehicle.speed : player.speed;
+    goal = mission.active ? mission.goal() : null;
+    const s = goal ? null : errand.spot, speed = player.vehicle ? player.vehicle.speed : player.speed;
     if (s && Math.hypot(s.x - player.x, s.z - player.z) < 3.4 && speed < 5) {
       if (errand.stage === 0) {
-        let t; do { t = R.pick(spots); } while (Math.hypot(t.x - s.x, t.z - s.z) < 110);
+        let t; do { t = R.pick(spots); } while (Math.hypot(t.x - s.x, t.z - s.z) < 110 && spots.length > 2);
         errand.pay = Math.round(Math.hypot(t.x - s.x, t.z - s.z) * 1.5 / 10) * 10 + 60; errand.stage = 1; setMarker(t, true);
-        audio.chime(true); input.rumble(0.3, 0.5, 120); hud.toast('Parcel picked up. Take it to the teal beam.');
+        audio.chime(true); input.rumble(0.3, 0.5, 120); hud.toast(`Parcel picked up. Take it to ${t.name}, at the teal beam.`);
       } else {
         state.cash += errand.pay; state.runs++; audio.chime(true); input.rumble(0.5, 0.8, 250); hud.toast(`Delivered. ${THEME.currency}${errand.pay} earned.`, 'good'); nextErrand(); persist();
       }
@@ -159,6 +190,11 @@ async function boot() {
 
   const camPos = new THREE.Vector3(), camTarget = new THREE.Vector3(), dir = new THREE.Vector3(), tmp = new THREE.Vector3();
   function updateCamera(dt, a) {
+    const shot = mission.shot;
+    if (shot) {                                                   // a conversation: cut to the speaker
+      camera.position.set(shot.x, shot.y, shot.z); camera.lookAt(shot.tx, shot.ty, shot.tz); player.group.visible = Math.hypot(shot.x - player.x, shot.z - player.z) > 0.7; state.camDist = 0;
+      if (camera.fov !== shot.fov) { camera.fov = shot.fov; camera.updateProjectionMatrix(); } return;
+    }
     const v = player.vehicle, moved = Math.abs(a.lookX) + Math.abs(a.lookDX) + Math.abs(a.lookY) + Math.abs(a.lookDY) > 0.002;
     state.camYaw = wrapAngle(state.camYaw - a.lookX * dt - a.lookDX);
     state.camPitch = clamp(state.camPitch + a.lookY * dt + a.lookDY, -0.35, 1.1);
@@ -174,7 +210,7 @@ async function boot() {
       camTarget.set(v.x, v.y + height, v.z);
     } else {
       const inside = world.indoors(player.x, player.z, player.y);
-      dist = inside ? [2.3, 2.9, 1.6][state.camMode] : [3.5, 5.2, 2.4][state.camMode]; if (inside) fov = 66; camTarget.set(player.x, player.y + 1.52, player.z);
+      dist = inside ? [2.3, 2.9, 1.6][state.camMode] : [3.5, 5.2, 2.4][state.camMode]; if (inside) fov = 66; if (mission.where) dist = mission.where.camera * [1, 1.25, 0.7][state.camMode]; camTarget.set(player.x, player.y + 1.52, player.z);
       camTarget.x += Math.cos(yaw) * -0.32; camTarget.z -= Math.sin(yaw) * -0.32; // look over the right shoulder
     }
     dir.set(-Math.sin(yaw) * Math.cos(state.camPitch), Math.sin(state.camPitch), -Math.cos(yaw) * Math.cos(state.camPitch));
@@ -187,6 +223,24 @@ async function boot() {
     if (Math.abs(camera.fov - fov) > 0.05) { camera.fov += (fov - camera.fov) * damp(4, dt); camera.updateProjectionMatrix(); }
   }
 
+  // Street lamp heads the map renderer has drawn, read back from its meshes so the real lights sit exactly on them.
+  const lampCache = new WeakMap(), M = new THREE.Matrix4();
+  function lampsNear(x, z) {
+    const out = [];
+    for (const p of Object.values(places)) if (!p.indoor) for (const q of p.lights) { const [lx, lz] = p.toWorld(q.x, q.z), d = (lx - x) ** 2 + (lz - z) ** 2; if (d < 60 * 60) out.push([d, Object.assign(new THREE.Vector3(lx, p.y + q.y, lz), { lamp: q })]); }
+    for (const s of view.shown.values()) {
+      const t = s.tile; if (!s.group || Math.max(t.x - x, x - t.x - t.size, t.z - z, z - t.z - t.size) > 60) continue;
+      let pts = lampCache.get(s.group);
+      if (!pts) {
+        pts = [];
+        s.group.traverse((o) => { if (o.isInstancedMesh && o.geometry === view.shapes.head) for (let i = 0; i < o.count; i++) { o.getMatrixAt(i, M); pts.push(new THREE.Vector3(0, 7.35, 0.7).applyMatrix4(M)); } });
+        lampCache.set(s.group, pts);
+      }
+      for (const p of pts) { const d = (p.x - x) ** 2 + (p.z - z) ** 2; if (d < 80 * 80) out.push([d, p]); }
+    }
+    return out.sort((p, q) => p[0] - q[0]);
+  }
+
   function updateLights(dt) {
     const night = sky.night; uniforms.night.value = night;
     renderer.toneMappingExposure = lerp(1.0, 1.0, night);
@@ -194,14 +248,24 @@ async function boot() {
     if (lampTick <= 0) {
       lampTick = 0.25; const n = QUALITY[settings.quality].lamps, f = tmp.set(player.x + Math.sin(state.camYaw) * 8, 0, player.z + Math.cos(state.camYaw) * 8);
       // Indoors the same few lights become ceiling lights; outdoors they sit on the nearest street lamps.
-      if (world.indoors(player.x, player.z, player.y)) {
+      const room = mission.where;
+      if (room) {
+        roomLit = room.lights.slice().sort((p, q) => { const [px, pz] = room.toLocal(player.x, player.z); return Math.hypot(p.x - px, p.z - pz) - Math.hypot(q.x - px, q.z - pz); });
+        lampLights.forEach((l, i) => { const q = roomLit[i]; if (!q) { l.intensity = 0; return; } const [x, z] = room.toWorld(q.x, q.z); l.position.set(x, room.y + q.y, z); l.color.setHex(q.color); l.distance = q.distance; l.intensity = q.intensity * room.power; });
+      } else if (world.indoors(player.x, player.z, player.y)) {
         const near = roomLights.map((p) => [(p.x - player.x) ** 2 + (p.z - player.z) ** 2 + ((p.y - player.y - 2.5) * 3) ** 2, p]).sort((p, q) => p[0] - q[0]);
         lampLights.forEach((l, i) => { l.position.copy(near[i][1]); l.color.copy(ROOM); l.distance = 13; l.intensity = 16; });
       } else {
-        const near = city.lampPts.map((p) => [(p.x - f.x) ** 2 + (p.z - f.z) ** 2, p]).sort((p, q) => p[0] - q[0]);
-        lampLights.forEach((l, i) => { l.position.copy(near[i][1]); l.color.copy(LAMP); l.distance = 26; l.intensity = i < n ? night * 34 : 0; });
+        const near = lampsNear(f.x, f.z);
+        lampLights.forEach((l, i) => { const p = near[i]?.[1]; if (p) l.position.copy(p); if (p?.lamp) l.color.setHex(p.lamp.color); else l.color.copy(LAMP); l.distance = p?.lamp?.distance ?? 26; l.intensity = i < n && p ? night * (p.lamp?.intensity ?? 34) : 0; });
       }
     }
+    const room = mission.where;
+    if (room) {                                                   // no sky down here, and club lights move with the beat
+      sky.sun.visible = false; const club = room === places.club; sky.hemi.intensity = club ? 1.5 - 0.7 * room.power : 0.9; scene.environmentIntensity = club ? 0.2 : 0.3;
+      if (club) { sky.hemi.color.setHex(room.power < 1 ? 0x6f8fe0 : 0x9a86d8); sky.hemi.groundColor.setHex(0x2a2440); }                 // a blackout goes blue, not black
+      lampLights.forEach((l, i) => { const q = roomLit[i]; if (q) l.intensity = q.intensity * room.power * (q.beat ? 0.72 + 0.4 * Math.sin(state.time * 6.6 + q.beat * 2) : 1); });
+    } else sky.sun.visible = true;
     const v = player.vehicle;
     if (v && v.lights) { headlight.intensity = 520; headlight.position.set(v.x + Math.sin(v.h) * (v.T.len / 2), v.y + 0.75, v.z + Math.cos(v.h) * (v.T.len / 2)); headlight.target.position.set(v.x + Math.sin(v.h) * 30, 0, v.z + Math.cos(v.h) * 30); }
     else headlight.intensity = 0;
@@ -209,14 +273,17 @@ async function boot() {
   }
 
   function updateHud(a) {
-    const v = player.vehicle, near = !v && nearest(), liftAct = !v && world.tower.liftAction(player.x, player.z, player.y);
-    const prompts = liftAct ? [['use', liftAct.label], ['run', 'Run']] : v ? [['use', 'Get out'], ['handbrake', 'Handbrake'], ['horn', 'Horn'], ['radio', 'Radio']] : [...(near ? [['use', `Drive the ${near.T.name.toLowerCase()}`]] : []), ['run', 'Run'], ['jump', 'Jump']];
+    const act = mission.action(), target = goal?.targets[0]; document.body.classList.toggle('talking', !!mission.talk);
+    marker.visible = goal ? !!target && !mission.busy : true;
+    if (target) { marker.position.set(target.x, world.groundAt(target.x, target.z), target.z); ringMat.color.setRGB(3, 0.6, 1.4); beamMat.color.set(0xa8325e); beamMat.opacity *= clamp((Math.hypot(target.x - player.x, target.z - player.z) - 2) / 14, 0.12, 1); } else if (!goal) setMarker(errand.spot, !!errand.stage);
+    const v = player.vehicle, near = !v && !mission.where && nearest(), liftAct = !v && world.tower.liftAction(player.x, player.z, player.y);
+    const prompts = act ? [['use', act.label], ['run', 'Run']] : liftAct ? [['use', liftAct.label], ['run', 'Run']] : v ? [['use', 'Get out'], ['handbrake', 'Handbrake'], ['horn', 'Horn'], ['radio', 'Radio']] : [...(near ? [['use', `Drive the ${near.T.name.toLowerCase()}`]] : []), ['run', 'Run'], ['jump', 'Jump']];
     const d = errand.spot ? Math.round(Math.hypot(errand.spot.x - player.x, errand.spot.z - player.z)) : 0;
     hud.update({
-      street: world.placeName(player.x, player.z, player.y), hour: state.hour, cash: state.cash, driving: !!v, kmh: v ? v.speed * 3.6 : 0, rev: v ? clamp(Math.abs(v.forward) / v.T.top, 0, 1) : 0,
+      district: world.district(player.x, player.z), street: world.placeName(player.x, player.z, player.y), hour: state.hour, cash: state.cash, driving: !!v, kmh: v ? v.speed * 3.6 : 0, rev: v ? clamp(Math.abs(v.forward) / v.T.top, 0, 1) : 0,
       car: v ? v.T.name : '', radio: audio.radioOn ? ['Raat FM', 'Bijli Beats'][audio.station] : '', prompts, player,
-      task: errand.stage === 0 ? `Delivery run: collect the parcel · ${d} m` : `Deliver the parcel · ${d} m · ${THEME.currency}${errand.pay}`,
-      blips: errand.spot ? [{ x: errand.spot.x, z: errand.spot.z, color: errand.stage ? '#19d3c5' : '#ffa51f' }] : [],
+      task: goal ? goal.text + (target ? ` · ${Math.round(Math.hypot(target.x - player.x, target.z - player.z))} m` : '') : errand.stage === 0 ? `Delivery run: collect the parcel from ${errand.spot.name} · ${d} m` : `Deliver the parcel to ${errand.spot.name} · ${d} m · ${THEME.currency}${errand.pay}`,
+      blips: goal ? goal.targets.map((t) => ({ ...t, color: '#ff5f9a' })) : errand.spot ? [{ x: errand.spot.x, z: errand.spot.z, color: errand.stage ? '#19d3c5' : '#ffa51f' }] : [],
     });
   }
 
@@ -235,26 +302,29 @@ async function boot() {
       if (v && v.slip > 0.5 && v.speed > 6) input.rumble(0.25, 0, 60);
       if (player.stepSound) audio.step(player.speed > 3);
       const honk = traffic.vehicles.some((c) => c.ai?.honk && (c.x - player.x) ** 2 + (c.z - player.z) ** 2 < 1600);
-      audio.update({ driving: !!v, rev: v ? Math.abs(v.forward) / v.T.top : 0, throttle: v ? v.throttle : 0, speed: v ? v.speed : 0, slip: v ? v.slip : 0, horn: (v && a.horn) || honk, night: sky.night });
+      audio.update({ driving: !!v, rev: v ? Math.abs(v.forward) / v.T.top : 0, throttle: v ? v.throttle : 0, speed: v ? v.speed : 0, slip: v ? v.slip : 0, horn: (v && a.horn) || honk, night: sky.night, club: mission.where === places.club ? 0.42 * places.club.power : 0 });
       updateCamera(dt, a); updateHud(a);
       saveTick += dt; if (saveTick > 20) { saveTick = 0; persist(); }
     } else if (!state.started) {
       // Slow fly-round behind the title.
-      const t = performance.now() / 1000 * 0.05; camera.position.set(Math.sin(t) * 95, 34 + Math.sin(t * 2) * 6, Math.cos(t) * 95 - 40); camera.lookAt(0, 14, -30);
+      const t = performance.now() / 1000 * 0.04 + 2.6, T = world.tower; camera.position.set(T.x + Math.sin(t) * 150, 92 + Math.sin(t * 2) * 10, T.z + Math.cos(t) * 150); camera.lookAt(T.x, 30, T.z);
       state.time += dt; traffic.update(dt, state.time, player, sky.night); for (const c of traffic.vehicles) c.step(dt, world); collideVehicles(traffic.vehicles);
       player.person.animate(dt, 0, 'ground');
     }
     sky.update(state.hour, state.time, state.started ? player : camera.position);
-    city.update(state.time, sky.night, dt); towerView.update(dt, sky.night); updateLights(dt);
+    const focus = state.started ? player : world.tower;
+    world.stream(focus.x, focus.z); view.update(focus.x, focus.z); view.setNight(sky.night); boards.update(sky.night);
+    if (home && Math.abs(player.y - home.root.position.y) < 6) home.animate(dt, 0, 'ground');
+    towerView.update(dt, sky.night); updateLights(dt);
     if (render) { renderer.info.reset(); post.render(state.time, sky.night, player.vehicle ? clamp(player.vehicle.speed / 45, 0, 1) : 0); }
   }
 
   applySettings();
-  document.getElementById('boot').remove(); document.body.classList.add('ready');
+  bootEl.remove(); document.body.classList.add('ready');
 
   if (TEST) {
     // Hooks for automated checks: the clock only moves when a test steps it.
-    window.__game = { tower: world.tower, state, player, traffic, world, sky, settings, renderer, errand, post, menu, input,
+    window.__game = { THREE, mission, places, tower: world.tower, home, packs: { player: playerPack, home: homePack }, view, boards, spots, camera, state, player, traffic, world, sky, settings, renderer, errand, post, menu, input,
       play: () => { resume(); },
       step: (n = 1, dt = 1 / 60, a = {}, hit = {}) => { for (let i = 0; i < n; i++) { override = { a, hit: i === 0 ? hit : {} }; frame(dt, false); } override = null; },
       render: () => { frame(0, true); return renderer.info.render; },
