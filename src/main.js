@@ -100,7 +100,7 @@ async function boot() {
 
   // ---------- story ----------
   const castPacks = Object.fromEntries(await Promise.all(CAST_IDS.map(async (id) => [id, await loadCharacter(id)])));
-  const mission = new LaalBahi({ packs: { ...castPacks, wife: castPacks.wife || homePack }, scene, world, places, tex, theme: THEME, player, hud, audio, input, state, sky: () => sky, save: () => persist() }, saved.mission);
+  const mission = new LaalBahi({ packs: { ...castPacks, wife: castPacks.wife || (await loadCharacter('sonakshi_sari')) || homePack },   // her party sari when it is in the folder scene, world, places, tex, theme: THEME, player, hud, audio, input, state, sky: () => sky, save: () => persist() }, saved.mission);
   const STILL = { moveX: 0, moveY: 0, lookX: 0, lookY: 0, lookDX: 0, lookDY: 0, run: false, throttle: 0, brake: 0, steer: 0, handbrake: false, horn: false, lookBack: false };
   let goal = null, roomLit = [];
 
