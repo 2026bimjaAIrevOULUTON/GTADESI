@@ -112,7 +112,7 @@ class Builder:
         for name, sel, mat, uvs in (("head", head & ~inner, mhead, H.uv), ("body", ~head & ~inner & ~hide, mbody, np.stack([b.vt[:, 0], 1 - b.vt[:, 1]], 1))):
             f, fu = b.f[allf[sel]], b.fuv[allf[sel]]
             V, Nn, W, M = B.v, self.N, B.W, (mor if name == "head" else None)
-            if name == "head" and self.spec.get("subdivide", True) and os.environ.get("CHAR_LOD") != "game":
+            if name == "head" and self.spec.get("subdivide", True) and os.environ.get("CHAR_LOD") not in ("game", "walker"):
                 S, U, f, fu = subdivide(f, fu, len(b.v))
                 V, W, uvs = S @ B.v, S @ B.W, U @ uvs[: U.shape[1]]
                 M = {k: S @ d for k, d in mor.items()}
@@ -157,6 +157,8 @@ class Builder:
         b, B = mh.base(), self.B
         dark = self.mat("mouth_inner", factor=(0.07, 0.014, 0.014, 1), roughness=1.0)
         self.plain("mouth", dark, inner)
+        if os.environ.get("CHAR_LOD") == "walker":
+            return
         teeth = self.mat("teeth", factor=(0.60, 0.56, 0.48, 1), roughness=0.3)
         gum = self.mat("gum", factor=(0.50, 0.17, 0.17, 1), roughness=0.4)
         for g in ("helper-upper-teeth", "helper-lower-teeth"):
@@ -181,6 +183,131 @@ class Builder:
         B.v[u] = V[u] - [0, 0.008, 0.012]
         self.plain("tongue", self.mat("tongue", factor=(0.42, 0.13, 0.13, 1), roughness=0.42), np.nonzero(b.faces("helper-tongue"))[0])
         B.v = V
+
+    def lighten(self, budget):
+        """Street extras: no face morphs, no corneas, every surface simplified to fit a triangle budget."""
+        import pyfqmr
+        from scipy.spatial import cKDTree
+        self.prims = [p for p in self.prims if not p["name"].startswith(("cornea", "lash", "buttons"))]
+        if any(o["type"] == "shirt" and not o.get("open") for o in self.spec["outfit"]):  # nothing shows under a closed shirt
+            self.prims = [p for p in self.prims if p["name"] != "top"]
+        keep = sum(len(p["tri"]) for p in self.prims if p["name"] == "hair")
+        rest = sum(len(p["tri"]) for p in self.prims if p["name"] != "hair")
+        ratio = min(1.0, max(0.05, (budget - keep) / max(rest, 1)))
+        for p in self.prims:
+            p["morphs"] = {}
+            if p["name"] in ("hair", "collar", "mouth") or len(p["tri"]) < 120:
+                continue
+            want = {"head": 1.7, "body": 1.0}.get(p["name"], 0.5 if p["name"].startswith("eye") else 0.9) * ratio
+            if p["name"] in ("shirt", "top"):  # a coarse shirt must hang as one smooth surface, with no pinches
+                # weld seam copies first, or the simplifier treats seams as open edges and leaves spikes there
+                _, first, inv = np.unique(np.round(p["v"] / 0.0012), axis=0, return_index=True, return_inverse=True)
+                for a in ("v", "n", "uv", "idx", "w", "color", "strand"):
+                    if p.get(a) is not None:
+                        p[a] = p[a][first]
+                t = inv.ravel()[p["tri"]]
+                p["tri"] = t[(t[:, 0] != t[:, 1]) & (t[:, 1] != t[:, 2]) & (t[:, 0] != t[:, 2])]
+                if p.get("color") is not None:  # contact shadows baked at full detail turn into dark specks on a coarse mesh
+                    p["color"] = self.relax(p["v"], p["tri"], 10, p["color"])
+                p["v"] = self.relax(p["v"], p["tri"], 14)
+                p["v"] = p["v"] + R.vertex_normals(p["v"], p["tri"]) * 0.007  # smoothing shrinks; stay clear of what is worn under it
+            sp = pyfqmr.Simplify()
+            sp.setMesh(p["v"].astype(np.float64), p["tri"].astype(np.int32))
+            sp.simplify_mesh(target_count=max(40, int(len(p["tri"]) * min(1, want))), aggressiveness=5, preserve_border=True, verbose=False)
+            v, t, _ = sp.getMesh()
+            k = cKDTree(p["v"]).query(v)[1]  # every kept vertex takes the attributes of the original one beside it
+            for a in ("uv", "idx", "w", "color", "strand"):
+                if p.get(a) is not None:
+                    p[a] = p[a][k]
+            if p["name"] in ("shirt", "top"):
+                t = self.fill_holes(v, self.drop_fins(v, t, p["n"][k]))
+            fn = np.cross(v[t[:, 1]] - v[t[:, 0]], v[t[:, 2]] - v[t[:, 0]])
+            flip = (fn * p["n"][k][t].sum(1)).sum(1) < 0  # the simplifier can turn a triangle over
+            t[flip] = t[flip][:, ::-1]
+            vn = R.vertex_normals(v, t)
+            if p["name"] in ("shirt", "top"):  # a vertex whose surface turned away from where it faced sits in a folded flap: pull it flat
+                import scipy.sparse as sps
+                e = np.concatenate([t[:, [0, 1]], t[:, [1, 2]], t[:, [2, 0]]])
+                A = sps.coo_matrix((np.ones(len(e)), (e[:, 0], e[:, 1])), (len(v), len(v))).tocsr()
+                A = ((A + A.T) > 0).astype(float)
+                deg = np.maximum(np.asarray(A.sum(1)).ravel(), 1)
+                once = np.asarray((A.multiply(A.T)).sum(1)).ravel()
+                bad = (vn * p["n"][k]).sum(1) < 0.55
+                bad = (A @ bad.astype(float)) + bad > 0
+                for _ in range(12):
+                    v = np.where(bad[:, None], (A @ v) / deg[:, None], v)
+                vn = R.vertex_normals(v, t)
+            p["n"] = np.where((vn * p["n"][k]).sum(1, keepdims=True) > 0.2, vn, p["n"][k])
+            p["v"], p["tri"] = v, t
+
+    @staticmethod
+    def drop_fins(v, t, facing):
+        """Where three or more triangles meet on one edge, keep the two that face the way the cloth did."""
+        for _ in range(4):
+            e = np.sort(np.concatenate([t[:, [0, 1]], t[:, [1, 2]], t[:, [2, 0]]]), 1)
+            owner = np.tile(np.arange(len(t)), 3)
+            u, inv, c = np.unique(e, axis=0, return_inverse=True, return_counts=True)
+            inv = inv.ravel()
+            if not (c > 2).any():
+                break
+            fn = np.cross(v[t[:, 1]] - v[t[:, 0]], v[t[:, 2]] - v[t[:, 0]])
+            fn /= np.linalg.norm(fn, axis=1)[:, None] + 1e-12
+            score = np.abs((fn * facing[t].mean(1)).sum(1)) * np.sqrt(np.linalg.norm(np.cross(v[t[:, 1]] - v[t[:, 0]], v[t[:, 2]] - v[t[:, 0]]), axis=1))
+            kill = np.zeros(len(t), bool)
+            for ei in np.nonzero(c > 2)[0]:
+                own = owner[inv == ei]
+                kill[own[np.argsort(score[own])[:-2]]] = True
+            t = t[~kill]
+        return t
+
+    @staticmethod
+    def fill_holes(v, t, most=12, girth=0.08):
+        """Close small gaps (seam ends, dart tips) with a fan; real openings like hems and cuffs are far larger."""
+        e = np.concatenate([t[:, [0, 1]], t[:, [1, 2]], t[:, [2, 0]]])
+        key = {}
+        for a, b in e:
+            key[(min(a, b), max(a, b))] = key.get((min(a, b), max(a, b)), 0) + 1
+        nxt = {}
+        for a, b in e:
+            if key[(min(a, b), max(a, b))] == 1:
+                nxt[b] = a  # walk the opening against the surface's winding, so the fan faces outward
+        add, seen = [], set()
+        for s0 in list(nxt):
+            if s0 in seen:
+                continue
+            loop, c = [s0], nxt[s0]
+            while c != s0 and c in nxt and c not in seen and len(loop) <= most:
+                loop.append(c)
+                seen.add(c)
+                c = nxt[c]
+            seen.add(s0)
+            if c == s0 and 3 <= len(loop) <= most and np.linalg.norm(np.diff(v[loop + [s0]], axis=0), axis=1).sum() < girth:
+                add += [[loop[0], loop[i], loop[i + 1]] for i in range(1, len(loop) - 1)]
+        return np.concatenate([t, np.array(add, t.dtype).reshape(-1, 3)]) if add else t
+
+    @staticmethod
+    def relax(v, tri, it, val=None):
+        """Laplacian smoothing that keeps open edges where they are."""
+        import scipy.sparse as sps
+        from scipy.spatial import cKDTree
+        _, inv = np.unique(np.round(v, 5), axis=0, return_inverse=True)  # seam copies move together
+        inv = inv.ravel()
+        t = inv[tri]
+        e = np.concatenate([t[:, [0, 1]], t[:, [1, 2]], t[:, [2, 0]]])
+        n = inv.max() + 1
+        A = sps.coo_matrix((np.ones(len(e)), (e[:, 0], e[:, 1])), (n, n)).tocsr()
+        A = ((A + A.T) > 0).astype(float)
+        once = (sps.coo_matrix((np.ones(len(e)), (e.min(1), e.max(1))), (n, n)).tocsr()).tocoo()
+        edge = np.zeros(n, bool)
+        edge[once.row[once.data == 1]] = True
+        edge[once.col[once.data == 1]] = True
+        val = v if val is None else val
+        q = np.zeros((n, val.shape[1]))
+        q[inv] = val
+        deg = np.maximum(np.asarray(A.sum(1)).ravel(), 1)[:, None]
+        for _ in range(it):
+            q = np.where(edge[:, None] & (val is v), q, q * 0.4 + (A @ q) / deg * 0.6)
+        return q[inv]
 
     def teeth_arch(self, P, upper):
         """Fourteen separate teeth and a gum ridge along the arch of the base mesh's tooth block."""
@@ -336,6 +463,8 @@ class Builder:
         if mocap and Path(mocap).is_dir():
             import motion
             self.clips = motion.add_clips(g, ids, names, parents, pos, self.spec.get("clips", motion.DEFAULT), mocap)
+        if os.environ.get("CHAR_LOD") == "walker":
+            self.lighten(int(os.environ.get("CHAR_TRIS", 18000)))
         mn = list(B.morphs)
         stats = {}
         for p in self.prims:

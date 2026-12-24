@@ -42,3 +42,11 @@ const { frames } = await studio.run({ do: 'frames', clip: 'walk', count: 24, fps
 `studio.run({do:'help'})` lists every command; `{do:'list'}` lists the clips, poses, faces, bones and parts of the loaded character. Every result has `ok`, and an error names the valid choices. From another window or an iframe parent, send `postMessage({ studio: {…command…}, id: 1 })` and listen for `{ studio: 'result', id, result }`. With a headless browser (Playwright, Puppeteer), wait for `window.studioReady`, then call `studio.run` in the page. `{do:'step', dt}` advances time by hand so renders are repeatable.
 
 Poses and shots live in `src/studio/library.js`. A pose is either bone angles or one moment of a motion-capture clip.
+
+## Street walkers
+
+`CHAR_LOD=walker` builds a light version for street extras: no face morphs, corneas, lashes or teeth, fewer hair cards, and every surface simplified to fit `CHAR_TRIS` (default 18000). Specs `walker_a`, `walker_b` and `walker_c` carry only the idle, walk and run clips, which keeps each file near 3 MB with 1K textures.
+
+    CHAR_LOD=walker CHAR_TEX=1024 CHAR_MOCAP=/path/to/bvh python build.py specs/walker_a.json walker_a.glb
+
+Needs `pyfqmr` for the simplifier.

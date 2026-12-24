@@ -338,8 +338,10 @@ def hair_weights(V, b, f, h, lv, ids):
 
 def build(b):
     B, h = b.B, dict(b.spec["hair"])
-    if os.environ.get("CHAR_LOD") == "game":  # fewer, wider cards with fewer segments
+    if os.environ.get("CHAR_LOD") in ("game", "walker"):  # fewer, wider cards with fewer segments
         h.update(cards=int(h.get("cards", 420) * 0.4), steps=16, width=h.get("width", 0.026) * 1.4, partCards=70, edgeCards=140)
+    if os.environ.get("CHAR_LOD") == "walker":  # street extras are only seen from a few metres
+        h.update(cards=int(b.spec["hair"].get("cards", 420) * (0.3 if h["style"] == "long" else 0.13)), steps=11 if h["style"] == "long" else 9, width=b.spec["hair"].get("width", 0.026) * 2.3, partCards=24, edgeCards=50)
     rng = np.random.default_rng(h.get("seed", 4))
     line, f = hairline(B, h)
     extra = [(p, n) for p, n in getattr(b, "cloth_points", [])]

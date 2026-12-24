@@ -65,7 +65,7 @@ def clip(tri, field, *attrs):
 
 
 def subdivide(tri, *attrs, keep=False):
-    if os.environ.get("CHAR_LOD") == "game" and not keep:  # the game export keeps the coarse cloth mesh
+    if os.environ.get("CHAR_LOD") in ("game", "walker") and not keep:  # the game export keeps the coarse cloth mesh
         return (tri, *attrs)
     e = np.sort(np.concatenate([tri[:, [0, 1]], tri[:, [1, 2]], tri[:, [2, 0]]]), 1)
     u, inv = np.unique(e, axis=0, return_inverse=True)
