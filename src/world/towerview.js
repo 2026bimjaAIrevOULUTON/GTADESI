@@ -1,7 +1,7 @@
 // Draws the walk-in tower described by tower.js. A few merged meshes, with the lift, its doors and the fans animated.
 import * as THREE from 'three';
 import { MeshBuilder } from './meshbuilder.js';
-import { facadeMaterial } from './city.js';
+import { facadeMaterial } from './facade.js';
 import { FH, LEVELS, HOME, HALF_W, HALF_D, BASE } from './tower.js';
 
 export function buildTower(tower, tex, uniforms) {

@@ -6,7 +6,8 @@ import { createPost, LOOKS } from './core/post.js';
 import { clamp, damp, lerp, lerpAngle, wrapAngle, rng } from './core/math.js';
 import { createWorld } from './world/index.js';
 import { makeTextures } from './world/textures.js';
-import { buildCity } from './world/city.js';
+import { buildBoards } from './world/boards.js';
+import { WorldView } from '../world/view.js';
 import { Sky } from './world/sky.js';
 import { buildTower } from './world/towerview.js';
 import { Player } from './entities/player.js';
@@ -17,9 +18,9 @@ import { Hud, Menu } from './ui/hud.js';
 const TEST = /[?&#]test/.test(location.href);
 const SAVE_KEY = 'gtadesi.save.v1';
 const QUALITY = [
-  { ratio: 0.8, shadow: 1024, smooth: 0, bloom: false, cars: 14, peds: 14, parkedSkip: 3, lamps: 2 },
-  { ratio: 1, shadow: 2048, smooth: 4, bloom: true, cars: 22, peds: 24, parkedSkip: 2, lamps: 4 },
-  { ratio: 1.5, shadow: 4096, smooth: 4, bloom: true, cars: 28, peds: 34, parkedSkip: 1, lamps: 6 },
+  { ratio: 0.8, shadow: 1024, smooth: 0, bloom: false, cars: 12, peds: 12, parkedSkip: 3, lamps: 2, radius: 650, near: 300 },
+  { ratio: 1, shadow: 2048, smooth: 4, bloom: true, cars: 20, peds: 22, parkedSkip: 2, lamps: 4, radius: 950, near: 440 },
+  { ratio: 1.5, shadow: 4096, smooth: 4, bloom: true, cars: 26, peds: 32, parkedSkip: 1, lamps: 6, radius: 1200, near: 520 },
 ];
 const store = {
   load() { try { return JSON.parse(localStorage.getItem(SAVE_KEY)) || {}; } catch { return {}; } },
@@ -38,10 +39,15 @@ async function boot() {
   renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.outputColorSpace = THREE.SRGBColorSpace;
 
   const scene = new THREE.Scene();
-  const camera = new THREE.PerspectiveCamera(60, 1, 0.15, 900);
-  const world = createWorld(THEME), tex = await makeTextures(THEME, world.tower);
+  const camera = new THREE.PerspectiveCamera(60, 1, 0.15, 1500);
+  const bootEl = document.getElementById('boot');
+  const world = await createWorld(THEME, { radius: Q.radius, onProgress: (t) => { bootEl.textContent = t; } }), tex = await makeTextures(THEME, world.tower);
+  THEME.credit = world.credit;
   const uniforms = { night: { value: 0 } };
-  const city = buildCity(world.layout, tex, THEME, uniforms); scene.add(city.root);
+  // The real map: drawn by the map's own light renderer, a tile at a time.
+  const view = new WorldView(THREE, world.map, scene, { near: Q.near });
+  while (view.update(world.spawn.x, world.spawn.z) > 0) { /* build everything round the start before the first frame */ }
+  const boards = buildBoards(world); scene.add(boards.group);
   const towerView = buildTower(world.tower, tex, uniforms); scene.add(towerView.group);
   const sky = new Sky(scene, renderer);
   const player = new Player(THEME, world); scene.add(player.group);
@@ -63,7 +69,10 @@ async function boot() {
   const starter = traffic.spawn('sedan', world.spawn.car.x, world.spawn.car.z, world.spawn.car.h); starter.parked = true;
 
   // ---------- errands: something to do until the story arrives ----------
-  const spots = world.layout.stalls.map((s) => ({ x: s.x + Math.sin(s.r) * 2.3, z: s.z + Math.cos(s.r) * 2.3 })).filter((s) => world.collide(s.x, s.z, 0.5).length === 0);
+  // Stops are the shops the map lists, the society gates, and a few street corners further out.
+  const spots = boards.boards.map((b) => ({ ...b.stop, name: `the ${b.kind}` }));
+  for (const g of world.info.gates) { const r = world.map.nearestRoad(g.x, g.z, 40); if (r) spots.push({ x: r.laneX, z: r.laneZ, name: `Gate ${g.number}` }); }
+  for (let k = 0; k < 14; k++) { const q = world.roads.random(world.spawn.x, world.spawn.z, 250, 800, () => R.next(), (g) => g.cls <= 6); if (q) spots.push({ x: q.x + q.dz * 1.5, z: q.z - q.dx * 1.5, name: world.map.streetName(q.x, q.z) || 'the street corner' }); }
   const marker = new THREE.Group();
   const ringMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(3, 1.6, 0.2), toneMapped: false, transparent: true, opacity: 0.9 });
   const beamMat = new THREE.MeshBasicMaterial({ color: 0xffa51f, transparent: true, opacity: 0.16, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false });
@@ -73,7 +82,7 @@ async function boot() {
   const errand = { stage: 0, spot: null, from: null, pay: 0 };
   const setMarker = (s, drop) => { errand.spot = s; marker.position.set(s.x, world.groundAt(s.x, s.z), s.z); ringMat.color.setRGB(drop ? 0.2 : 3, drop ? 2.6 : 1.6, drop ? 2.4 : 0.2); beamMat.color.set(drop ? 0x19d3c5 : 0xffa51f); };
   const nextErrand = () => {
-    let s; do { s = R.pick(spots); } while (Math.hypot(s.x - player.x, s.z - player.z) < 60);
+    let s; do { s = R.pick(spots); } while (Math.hypot(s.x - player.x, s.z - player.z) < 60 && spots.length > 1);
     errand.stage = 0; setMarker(s, false);
   };
   nextErrand();
@@ -148,9 +157,9 @@ async function boot() {
     const s = errand.spot, speed = player.vehicle ? player.vehicle.speed : player.speed;
     if (s && Math.hypot(s.x - player.x, s.z - player.z) < 3.4 && speed < 5) {
       if (errand.stage === 0) {
-        let t; do { t = R.pick(spots); } while (Math.hypot(t.x - s.x, t.z - s.z) < 110);
+        let t; do { t = R.pick(spots); } while (Math.hypot(t.x - s.x, t.z - s.z) < 110 && spots.length > 2);
         errand.pay = Math.round(Math.hypot(t.x - s.x, t.z - s.z) * 1.5 / 10) * 10 + 60; errand.stage = 1; setMarker(t, true);
-        audio.chime(true); input.rumble(0.3, 0.5, 120); hud.toast('Parcel picked up. Take it to the teal beam.');
+        audio.chime(true); input.rumble(0.3, 0.5, 120); hud.toast(`Parcel picked up. Take it to ${t.name}, at the teal beam.`);
       } else {
         state.cash += errand.pay; state.runs++; audio.chime(true); input.rumble(0.5, 0.8, 250); hud.toast(`Delivered. ${THEME.currency}${errand.pay} earned.`, 'good'); nextErrand(); persist();
       }
@@ -187,6 +196,23 @@ async function boot() {
     if (Math.abs(camera.fov - fov) > 0.05) { camera.fov += (fov - camera.fov) * damp(4, dt); camera.updateProjectionMatrix(); }
   }
 
+  // Street lamp heads the map renderer has drawn, read back from its meshes so the real lights sit exactly on them.
+  const lampCache = new WeakMap(), M = new THREE.Matrix4();
+  function lampsNear(x, z) {
+    const out = [];
+    for (const s of view.shown.values()) {
+      const t = s.tile; if (!s.group || Math.max(t.x - x, x - t.x - t.size, t.z - z, z - t.z - t.size) > 60) continue;
+      let pts = lampCache.get(s.group);
+      if (!pts) {
+        pts = [];
+        s.group.traverse((o) => { if (o.isInstancedMesh && o.geometry === view.shapes.head) for (let i = 0; i < o.count; i++) { o.getMatrixAt(i, M); pts.push(new THREE.Vector3(0, 7.35, 0.7).applyMatrix4(M)); } });
+        lampCache.set(s.group, pts);
+      }
+      for (const p of pts) { const d = (p.x - x) ** 2 + (p.z - z) ** 2; if (d < 80 * 80) out.push([d, p]); }
+    }
+    return out.sort((p, q) => p[0] - q[0]);
+  }
+
   function updateLights(dt) {
     const night = sky.night; uniforms.night.value = night;
     renderer.toneMappingExposure = lerp(1.0, 1.0, night);
@@ -198,8 +224,8 @@ async function boot() {
         const near = roomLights.map((p) => [(p.x - player.x) ** 2 + (p.z - player.z) ** 2 + ((p.y - player.y - 2.5) * 3) ** 2, p]).sort((p, q) => p[0] - q[0]);
         lampLights.forEach((l, i) => { l.position.copy(near[i][1]); l.color.copy(ROOM); l.distance = 13; l.intensity = 16; });
       } else {
-        const near = city.lampPts.map((p) => [(p.x - f.x) ** 2 + (p.z - f.z) ** 2, p]).sort((p, q) => p[0] - q[0]);
-        lampLights.forEach((l, i) => { l.position.copy(near[i][1]); l.color.copy(LAMP); l.distance = 26; l.intensity = i < n ? night * 34 : 0; });
+        const near = lampsNear(f.x, f.z);
+        lampLights.forEach((l, i) => { if (near[i]) l.position.copy(near[i][1]); l.color.copy(LAMP); l.distance = 26; l.intensity = i < n && near[i] ? night * 34 : 0; });
       }
     }
     const v = player.vehicle;
@@ -213,9 +239,9 @@ async function boot() {
     const prompts = liftAct ? [['use', liftAct.label], ['run', 'Run']] : v ? [['use', 'Get out'], ['handbrake', 'Handbrake'], ['horn', 'Horn'], ['radio', 'Radio']] : [...(near ? [['use', `Drive the ${near.T.name.toLowerCase()}`]] : []), ['run', 'Run'], ['jump', 'Jump']];
     const d = errand.spot ? Math.round(Math.hypot(errand.spot.x - player.x, errand.spot.z - player.z)) : 0;
     hud.update({
-      street: world.placeName(player.x, player.z, player.y), hour: state.hour, cash: state.cash, driving: !!v, kmh: v ? v.speed * 3.6 : 0, rev: v ? clamp(Math.abs(v.forward) / v.T.top, 0, 1) : 0,
+      district: world.district(player.x, player.z), street: world.placeName(player.x, player.z, player.y), hour: state.hour, cash: state.cash, driving: !!v, kmh: v ? v.speed * 3.6 : 0, rev: v ? clamp(Math.abs(v.forward) / v.T.top, 0, 1) : 0,
       car: v ? v.T.name : '', radio: audio.radioOn ? ['Raat FM', 'Bijli Beats'][audio.station] : '', prompts, player,
-      task: errand.stage === 0 ? `Delivery run: collect the parcel · ${d} m` : `Deliver the parcel · ${d} m · ${THEME.currency}${errand.pay}`,
+      task: errand.stage === 0 ? `Delivery run: collect the parcel from ${errand.spot.name} · ${d} m` : `Deliver the parcel to ${errand.spot.name} · ${d} m · ${THEME.currency}${errand.pay}`,
       blips: errand.spot ? [{ x: errand.spot.x, z: errand.spot.z, color: errand.stage ? '#19d3c5' : '#ffa51f' }] : [],
     });
   }
@@ -240,21 +266,23 @@ async function boot() {
       saveTick += dt; if (saveTick > 20) { saveTick = 0; persist(); }
     } else if (!state.started) {
       // Slow fly-round behind the title.
-      const t = performance.now() / 1000 * 0.05; camera.position.set(Math.sin(t) * 95, 34 + Math.sin(t * 2) * 6, Math.cos(t) * 95 - 40); camera.lookAt(0, 14, -30);
+      const t = performance.now() / 1000 * 0.04 + 2.6, T = world.tower; camera.position.set(T.x + Math.sin(t) * 150, 92 + Math.sin(t * 2) * 10, T.z + Math.cos(t) * 150); camera.lookAt(T.x, 30, T.z);
       state.time += dt; traffic.update(dt, state.time, player, sky.night); for (const c of traffic.vehicles) c.step(dt, world); collideVehicles(traffic.vehicles);
       player.person.animate(dt, 0, 'ground');
     }
     sky.update(state.hour, state.time, state.started ? player : camera.position);
-    city.update(state.time, sky.night, dt); towerView.update(dt, sky.night); updateLights(dt);
+    const focus = state.started ? player : world.tower;
+    world.stream(focus.x, focus.z); view.update(focus.x, focus.z); view.setNight(sky.night); boards.update(sky.night);
+    towerView.update(dt, sky.night); updateLights(dt);
     if (render) { renderer.info.reset(); post.render(state.time, sky.night, player.vehicle ? clamp(player.vehicle.speed / 45, 0, 1) : 0); }
   }
 
   applySettings();
-  document.getElementById('boot').remove(); document.body.classList.add('ready');
+  bootEl.remove(); document.body.classList.add('ready');
 
   if (TEST) {
     // Hooks for automated checks: the clock only moves when a test steps it.
-    window.__game = { tower: world.tower, state, player, traffic, world, sky, settings, renderer, errand, post, menu, input,
+    window.__game = { tower: world.tower, view, boards, spots, camera, state, player, traffic, world, sky, settings, renderer, errand, post, menu, input,
       play: () => { resume(); },
       step: (n = 1, dt = 1 / 60, a = {}, hit = {}) => { for (let i = 0; i < n; i++) { override = { a, hit: i === 0 ? hit : {} }; frame(dt, false); } override = null; },
       render: () => { frame(0, true); return renderer.info.render; },
