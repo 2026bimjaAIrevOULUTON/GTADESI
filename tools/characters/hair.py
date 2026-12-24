@@ -368,6 +368,17 @@ def build(b):
         group = (az < np.radians(h.get("frontAngle", 78))) & (rng.random(n) < h.get("frontShare", 0.72))
         length = np.where(group, length * h.get("frontLength", 0.92), length)
     P, N = grow(B, roots, normals, h, f, col, rng, length, lift, group.astype(int))
+    if h["style"] == "long" and h.get("calm", 0):  # below the shoulders strands hang down; none may kick out sideways off the collar
+        sy = f["chin"] - 0.06
+        for i in range(1, P.shape[1]):
+            low = P[:, i, 1] < sy
+            d = P[:, i, [0, 2]] - P[:, i - 1, [0, 2]]
+            lim = h["calm"] * np.linalg.norm(P[:, i] - P[:, i - 1], axis=1)
+            dn = np.linalg.norm(d, axis=1)
+            k = np.where(low & (dn > lim), lim / np.maximum(dn, 1e-9), 1.0)
+            P[:, i:, [0, 2]] -= (d * (1 - k)[:, None])[:, None, :]
+        for i in range(1, P.shape[1]):  # and still outside the collar and the back
+            P[:, i] = col.push(P[:, i], lift + 0.008, 0)[0]
     P = smooth_guides(P, h.get("smooth", 2))
     width = h.get("width", 0.026) * rng.uniform(0.75, 1.25, n)
     cp = np.where(layer < 0.45, 0, np.where(layer < 0.75, 1, np.where(layer < 0.92, 2, 3)))

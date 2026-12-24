@@ -5,7 +5,7 @@ import numpy as np
 import mh
 
 
-def iris_texture(rng, col=(30, 17, 11), size=512, iris=0.47):
+def iris_texture(rng, col=(30, 17, 11), size=512, iris=0.47, glint=0.0):
     """Front-projected eye: radius 1 = the eyeball's silhouette."""
     y, x = np.mgrid[0:size, 0:size].astype(np.float32)
     x, y = (x + 0.5) / size * 2 - 1, (y + 0.5) / size * 2 - 1
@@ -39,6 +39,10 @@ def iris_texture(rng, col=(30, 17, 11), size=512, iris=0.47):
     e = e * e * (3 - 2 * e)
     out = ir * (1 - e) + img * e
     out *= (1 - 0.55 * np.clip((-y - 0.12) / 0.4, 0, 1))[..., None] * (1 - 0.35 * np.clip((np.abs(x) - 0.5) / 0.4, 0, 1))[..., None]  # lid shadow
+    if glint:  # a painted catchlight keeps the eyes alive in rooms where no lamp happens to reflect in them
+        for gx, gy, gr, ga in ((-0.11, -0.13, 0.035, 0.85 * glint), (0.09, 0.1, 0.02, 0.3 * glint)):
+            g = np.exp(-(((x - gx * iris / 0.47) ** 2 + (y - gy * iris / 0.47) ** 2) / (gr * iris / 0.47) ** 2))[..., None] * ga
+            out = out * (1 - g) + 245 * g
     return np.clip(out, 0, 255).astype(np.uint8)
 
 
@@ -50,7 +54,7 @@ def build(b):
     m = b.mat("eye", tex, roughness=0.45)
     mc = b.mat("cornea", factor=(0, 0, 0, 0.12), roughness=0.02, alphaMode="BLEND")
     IR = 0.47
-    tex = iris_texture(r, s.get("eyes", {}).get("color", (30, 17, 11)), iris=IR * s.get("eyes", {}).get("iris", 1.0))
+    tex = iris_texture(r, s.get("eyes", {}).get("color", (30, 17, 11)), iris=IR * s.get("eyes", {}).get("iris", 1.0), glint=s.get("eyes", {}).get("glint", 0.0))
     m = b.mat("eye", tex, roughness=0.45)
     for side in ("l", "r"):
         i = base.verts(f"helper-{side}-eye")
