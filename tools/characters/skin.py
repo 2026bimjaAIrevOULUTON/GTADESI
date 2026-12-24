@@ -159,6 +159,8 @@ def lay_photo(H, pr, wt, base, tone):
     up = ss(brow - 0.004, brow + 0.008, y)                     # the real hairline is worth keeping
     side = ss(edge - 0.022, edge - 0.010, x)
     keep = 1 - ss(0.04, 0.3, hair) * side * (1 - up)
+    # ...but not at the forehead corners: the photo's hair there falls its own way and shows as a flat grey patch under ours
+    keep *= 1 - ss(0.04, 0.3, hair) * up * ss(edge * 0.5, edge * 0.72, x)
     chin = ss(H.lm3[152][1] - 0.012, H.lm3[152][1] + 0.012, y)
     a = ss(0.25, 1.0, wt) * keep * (1 - ss(edge - 0.012, edge + 0.004, x) * (1 - up)) * chin * (H.P[..., 2] > 0.0)
     a = blurm(a.astype(np.float32), m, 22)

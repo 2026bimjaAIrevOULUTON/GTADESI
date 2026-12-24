@@ -40,7 +40,11 @@ export function skinMaterial(src, { scatter = 0.34, tint = [1.0, 0.5, 0.36] } = 
     s.uniforms.uPore = { value: 1 };
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', `#include <common>\n${SKIN_PARS}`)
-      .replace('#include <lights_physical_pars_fragment>', `#include <lights_physical_pars_fragment>\n${SKIN_DIFFUSE}\n#undef RE_Direct\n#define RE_Direct RE_Direct_Skin\n`);
+      .replace('#include <lights_physical_pars_fragment>', `#include <lights_physical_pars_fragment>\n${SKIN_DIFFUSE}\n#undef RE_Direct\n#define RE_Direct RE_Direct_Skin\n`)
+      // painted hair roots and stubble are matte in the roughness map: no sheen or highlight there, or they glow grey at a glancing angle
+      .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>
+        float gdMatte = 1.0 - smoothstep( 0.72, 0.9, roughnessFactor );
+        material.sheenColor *= gdMatte; material.specularColor *= gdMatte; material.specularF90 *= gdMatte;`);
   };
   m.customProgramCacheKey = () => 'gd-skin';
   return m;
@@ -68,7 +72,7 @@ void RE_Direct_Hair( const in IncidentLight directLight, const in vec3 geometryP
 export function hairMaterial(src, { glow = [0.42, 0.22, 0.13], alphaTest = 0.42 } = {}) {
   const m = new THREE.MeshPhysicalMaterial({
     name: src.name, map: src.map, color: src.color, roughness: 0.62, metalness: 0,
-    side: THREE.DoubleSide, vertexColors: src.vertexColors, alphaTest, alphaToCoverage: true, specularIntensity: 0.12, envMapIntensity: 0.6,
+    side: THREE.DoubleSide, vertexColors: src.vertexColors, alphaTest, alphaToCoverage: true, specularIntensity: 0.12, envMapIntensity: 0.2,
   });
   if (m.map) m.map.anisotropy = 8;
   m.onBeforeCompile = (s) => {

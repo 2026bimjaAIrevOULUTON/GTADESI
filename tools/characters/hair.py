@@ -59,7 +59,7 @@ def scalp_mask(B, h):
         xm = np.abs(B.v[:, 0][(B.v[:, 1] > f["eye"][1])]).max()
         ear = smoothstep(xm - 0.016, xm - 0.008, np.abs(H.P[..., 0])) * (1 - smoothstep(f["eye"][1] + 0.02, f["eye"][1] + 0.045, H.P[..., 1]))
         m = (m * (1 - ear)).astype(np.float32)
-        return m * h.get("rootPaint", 1.0) * (1 - h.get("templeFade", 0.0) * smoothstep(0.5, 2.0, np.abs(slope)) * (1 - smoothstep(0.0, 0.03, d)))
+        return m * h.get("rootPaint", 1.0) * (1 - h.get("templeFade", 0.0) * smoothstep(0.5, 2.0, np.abs(slope)) * (1 - smoothstep(0.004, 0.02, d)))
     return paint
 
 
