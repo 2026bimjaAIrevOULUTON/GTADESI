@@ -5,7 +5,7 @@ Rigged models for the player, the cast and people on the street. Each file here 
 Add one:
 
 ```
-node tools/pack-character.mjs path/to/model.glb sonakshi 1.62 "Sonakshi"
+node tools/pack-character.mjs path/to/model.glb sonakshi 1.62 "Sukriti"
 ```
 
 Then name its id in `src/theme.js` under `characters`, and run `npm run build`. The tool also updates `index.js`, the list of what is in this folder. If a character is not there the game uses its built-in figure instead.

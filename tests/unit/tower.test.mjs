@@ -24,7 +24,36 @@ for (const heading of [0, 0.7, Math.PI / 2]) {
     let [x, z] = at(6, 10.45); assert.ok(t.collide(x, z, 0.32, y + 1.7, y, []).length > 0, 'railing');
     [x, z] = at(3.1, 5); assert.ok(t.collide(x, z, 0.32, y + 1.7, y, []).length > 0, 'party wall');
     [x, z] = at(6, 9); assert.equal(t.collide(x, z, 0.32, y + 1.7, y, []).length, 0, 'balcony doorway is open');
-    [x, z] = at(6, 1); assert.equal(t.collide(x, z, 0.32, y + 1.7, y, []).length, 0, 'front doorway is open');
+  });
+
+  test(`doors stay shut until they are worked, and never close on anyone (heading ${heading})`, () => {
+    const d = createTower({ x: 40, z: -25, heading }), y = d.levelY(HOME), p = (lx, lz) => d.toWorld(lx, lz), blocked = (lx, lz) => d.collide(...p(lx, lz), 0.32, y + 1.7, y, []).length > 0;
+    for (const door of d.doors) {
+      const [mx, mz] = door.mid, [ix, iz] = door.into, near = p(mx - ix * 0.8, mz - iz * 0.8);
+      assert.ok(blocked(mx, mz), `${door.id} starts shut`);
+      const act = d.doorAction(near[0], near[1], y); assert.equal(act.door, door); assert.match(act.label, /^Open/); act.go();
+      assert.ok(!blocked(mx, mz), `${door.id} lets you through as soon as it opens`);
+      for (let i = 0; i < 60; i++) d.update(1 / 60); assert.equal(door.swing, 1); assert.ok(!blocked(mx, mz), `${door.id} is clear when open`);
+      assert.equal(d.doorAction(...p(mx, mz), y).go(), false, 'it does not close on someone in the doorway'); assert.ok(door.open);
+      assert.match(d.doorAction(near[0], near[1], y).label, /^Close/); assert.ok(d.doorAction(near[0], near[1], y).go()); assert.ok(blocked(mx, mz));
+    }
+    const back = Math.atan2(...((q) => [q[0] - p(0, 0)[0], q[1] - p(0, 0)[1]])(p(0, -1)));
+    assert.equal(d.doorAction(...p(6, -0.2), y, back), null, 'nothing is offered with your back to the door');
+    assert.equal(d.doorAction(...p(6, 0), d.levelY(3)), null, 'other storeys have none');
+  });
+
+  test(`every room of the flat can be reached on foot (heading ${heading})`, () => {
+    const d = createTower({ x: 40, z: -25, heading }), y = d.levelY(HOME), S = 0.05, seen = new Set(), todo = [[0, 0]], ok = new Map();
+    for (const door of d.doors) door.open = true; for (let i = 0; i < 60; i++) d.update(1 / 60);
+    const free = (i, j) => { const k = i + ',' + j; if (!ok.has(k)) { const [x, z] = d.toWorld(6 + i * S, 0 + j * S); ok.set(k, d.groundAt(x, z, y) === y && !d.collide(x, z, 0.32, y + 1.7, y, []).length); } return ok.get(k); };
+    while (todo.length) { const [i, j] = todo.pop(); if (seen.has(i + ',' + j) || !free(i, j)) continue; seen.add(i + ',' + j); todo.push([i + 1, j], [i - 1, j], [i, j + 1], [i, j - 1]); }
+    for (const [name, x, z] of [['living room', 6, 5], ['balcony', 6, 9.8], ['main bedroom', 10.6, 5.3], ['second bedroom', 10.4, 2.2], ['bathroom', 13.5, 2.5]]) assert.ok(seen.has(`${Math.round((x - 6) / S)},${Math.round(z / S)}`), name);
+  });
+
+  test(`the camera is stopped by ceilings and stairs (heading ${heading})`, () => {
+    const up = (lx, lz, k, h = 1.5) => { const [x, z] = t.toWorld(lx, lz); return t.raycast({ x, y: t.levelY(k) + h, z }, { x: 0, y: 1, z: 0 }, 6); };
+    for (const [name, lx, lz, k] of [['corridor', 6, 0, 3], ['top corridor', 6, 0, 16], ['living room', 6, 5, HOME], ['bedroom', 11, 5.4, HOME], ['lobby', 0, 5, 0], ['lift', -2.8, -2.2, HOME]]) assert.ok(up(lx, lz, k) < 1.4, name);
+    assert.ok(up(-0.7, -4.5, 3, 2.4) < 1.6, 'underside of the flight above');
   });
 
   test(`stairs connect every storey (heading ${heading})`, () => {

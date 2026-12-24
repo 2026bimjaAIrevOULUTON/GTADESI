@@ -83,7 +83,7 @@ function tiles() {
     const sh = g.createLinearGradient(x * 128, y * 128, x * 128 + 128, y * 128 + 128); sh.addColorStop(0, 'rgba(255,255,255,0.35)'); sh.addColorStop(0.5, 'rgba(255,255,255,0)'); sh.addColorStop(1, 'rgba(120,110,95,0.12)');
     g.fillStyle = sh; g.fillRect(x * 128 + 1.5, y * 128 + 1.5, 125, 125);
   }
-  g.strokeStyle = 'rgba(150,140,125,0.25)'; for (let i = 0; i < 26; i++) { g.beginPath(); let x = R.next() * 256, y = R.next() * 256; g.moveTo(x, y); g.bezierCurveTo(x + R.range(-60, 60), y + R.range(-60, 60), x + R.range(-60, 60), y + R.range(-60, 60), x + R.range(-90, 90), y + R.range(-90, 90)); g.stroke(); }
+  g.strokeStyle = 'rgba(150,140,125,0.07)'; for (let i = 0; i < 12; i++) { g.beginPath(); let x = R.next() * 256, y = R.next() * 256; g.moveTo(x, y); g.bezierCurveTo(x + R.range(-60, 60), y + R.range(-60, 60), x + R.range(-60, 60), y + R.range(-60, 60), x + R.range(-90, 90), y + R.range(-90, 90)); g.stroke(); }
   speckle(g, 256, 256, R, 2500, 0.08, 0.1);
   return tex(c);
 }
@@ -125,7 +125,33 @@ function beam() {
   const t = tex(c, { repeat: false }); return t;
 }
 
+/** Surface relief worked out from how light or dark a painted canvas is: light stands proud, dark sits back. */
+function reliefFrom(c, strength = 2, invert = false) {
+  const w = c.width, h = c.height, src = c.getContext('2d').getImageData(0, 0, w, h).data, [oc, og] = canvas(w, h), out = og.createImageData(w, h);
+  const H = (x, y) => { const i = (((y + h) % h) * w + ((x + w) % w)) * 4, v = (src[i] * 0.3 + src[i + 1] * 0.59 + src[i + 2] * 0.11) / 255; return invert ? 1 - v : v; };
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const dx = (H(x - 1, y) - H(x + 1, y)) * strength, dy = (H(x, y - 1) - H(x, y + 1)) * strength, l = Math.hypot(dx, dy, 1), i = (y * w + x) * 4;
+    out.data[i] = (dx / l * 0.5 + 0.5) * 255; out.data[i + 1] = (-dy / l * 0.5 + 0.5) * 255; out.data[i + 2] = (1 / l * 0.5 + 0.5) * 255; out.data[i + 3] = 255;
+  }
+  og.putImageData(out, 0, 0);
+  return tex(oc, { srgb: false });
+}
+
+/** Painted plaster for outside walls: near white so the paint colour comes from the material, with patches, hairline cracks and rain streaks. */
+function plaster() {
+  const R = rng(61), S = 512, [c, g] = canvas(S, S);
+  g.fillStyle = '#ece8e0'; g.fillRect(0, 0, S, S);
+  blotches(g, S, S, R, 26, '120,105,88', 0.07, 120); blotches(g, S, S, R, 18, '255,252,245', 0.12, 90); speckle(g, S, S, R, 16000, 0.1, 0.1, 1.2);
+  for (let i = 0; i < 26; i++) { const x = R.range(0, S), y = R.range(0, S * 0.5), len = R.range(60, 260), gr = g.createLinearGradient(0, y, 0, y + len); gr.addColorStop(0, `rgba(70,60,48,${R.range(0.05, 0.16)})`); gr.addColorStop(1, 'rgba(70,60,48,0)'); g.fillStyle = gr; g.fillRect(x, y, R.range(2, 9), len); }
+  g.strokeStyle = 'rgba(60,52,44,0.25)'; g.lineWidth = 0.7;
+  for (let i = 0; i < 7; i++) { let x = R.range(0, S), y = R.range(0, S); g.beginPath(); g.moveTo(x, y); for (let k = 0; k < 9; k++) { x += R.range(-14, 14); y += R.range(4, 22); g.lineTo(x, y); } g.stroke(); }
+  return { map: tex(c), relief: reliefFrom(c, 1.6) };
+}
+
 export async function makeTextures(theme, tower) {
   try { await Promise.all(['700 40px Khand', '500 20px Khand', '400 16px Hind', '600 16px Hind'].map((f) => document.fonts.load(f, 'चाय Aa ₹'))); } catch { /* fall back to system fonts */ }
-  return { concrete: concrete(3, '#8d8a85'), resi: facade('resi'), tiles: tiles(), wood: wood(), tower: tower ? towerSheet(theme, tower) : null, glow: glowDisc(), beam: beam() };
+  const t = { concrete: concrete(3, '#8d8a85'), resi: facade('resi'), tiles: tiles(), wood: wood(), tower: tower ? towerSheet(theme, tower) : null, glow: glowDisc(), beam: beam() };
+  // Relief maps give flat surfaces something for the light to catch: grout lines, wood grain, plaster.
+  const wall = plaster();
+  return { ...t, plaster: wall.map, plasterRelief: wall.relief, tilesRelief: reliefFrom(t.tiles.image, 2.2), woodRelief: reliefFrom(t.wood.image, 1.4), concreteRelief: reliefFrom(t.concrete.image, 1.8) };
 }
