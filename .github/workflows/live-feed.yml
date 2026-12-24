@@ -1,0 +1,46 @@
+# Fetches real Delhi weather and satellite orbits for the game and keeps them on the live-data branch.
+# The schedule only starts once this file is on the main branch. To stop it: Actions tab, "Live feed", Disable workflow.
+name: Live feed
+on:
+  schedule:
+    - cron: '7,37 * * * *'
+  workflow_dispatch:
+  push:
+    paths: ['tools/live/feed.mjs', 'src/live/weather.js', '.github/workflows/live-feed.yml']
+permissions:
+  contents: read
+concurrency:
+  group: live-feed-${{ github.ref }}
+jobs:
+  feed:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    env:
+      PUBLISH: ${{ github.ref == 'refs/heads/main' }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          sparse-checkout: |
+            tools/live
+            src/live
+            src/core
+      - name: Bring back the last files
+        run: |
+          mkdir -p live-data
+          if git fetch --depth 1 origin live-data; then
+            for f in weather.json satellites.json; do git show "FETCH_HEAD:$f" > "live-data/$f" || rm -f "live-data/$f"; done
+          fi
+      - name: Fetch
+        run: node tools/live/feed.mjs live-data
+      - name: Publish
+        if: env.PUBLISH == 'true'
+        run: |
+          cd live-data
+          git init -q -b live-data
+          git add -A
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -qm 'Live feed'
+          git -c http.https://github.com/.extraheader="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)" push -q --force "https://github.com/${GITHUB_REPOSITORY}.git" live-data
+        env:
+          TOKEN: ${{ github.token }}

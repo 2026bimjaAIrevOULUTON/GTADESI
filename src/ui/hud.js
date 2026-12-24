@@ -2,7 +2,7 @@
 
 const $ = (sel) => document.querySelector(sel);
 const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
-const GLYPH = { use: ['△', 'F'], jump: ['□', 'Space'], run: ['✕', 'Shift'], handbrake: ['✕', 'Space'], horn: ['○', 'H'], radio: ['R1', 'R'], camera: ['Create', 'C'], pause: ['Options', 'Esc'], time: ['D-pad ↑', 'T'], look: ['D-pad →', 'V'], gas: ['R2', 'W'], brake: ['L2', 'S'], back: ['R3', 'B'] };
+const GLYPH = { use: ['△', 'F'], jump: ['□', 'Space'], run: ['✕', 'Shift'], handbrake: ['✕', 'Space'], horn: ['○', 'H'], radio: ['R1', 'R'], camera: ['Create', 'C'], pause: ['Options', 'Esc'], city: ['D-pad ↓', 'M'], time: ['D-pad ↑', 'T'], look: ['D-pad →', 'V'], gas: ['R2', 'W'], brake: ['L2', 'S'], back: ['R3', 'B'] };
 
 export class Hud {
   constructor(theme, world) {
@@ -104,6 +104,9 @@ export class Menu {
       ['Controller vibration', onoff(s.vibration), () => { s.vibration = !s.vibration; this.on.settings(); if (s.vibration) this.on.rumble(); }],
       ['Camera speed', s.sensitivity.toFixed(1) + '×', (d) => { s.sensitivity = Math.max(0.4, Math.min(2, +(s.sensitivity + d * 0.2).toFixed(1))); this.on.settings(); }],
       ['Flip camera up and down', onoff(s.invertY), () => { s.invertY = !s.invertY; this.on.settings(); }],
+      ['Weather', ['Automatic', 'Clear', 'Haze', 'Fog', 'Rain'][s.weather], (d) => { s.weather = (s.weather + d + 5) % 5; this.on.settings('live'); }],
+      ['Real weather from the internet', onoff(s.live), () => { s.live = !s.live; this.on.settings('live'); }],
+      ['Clock', s.clock ? 'Real Noida time' : 'Story', () => { s.clock = !s.clock; this.on.settings('live'); }],
       ['Back', '', () => this.show(this.from)],
     ];
     if (this.page === 'controls') return [['Back', '', () => this.show(this.from)]];
@@ -125,12 +128,12 @@ export class Menu {
       <tr><td>Handbrake</td><td>✕</td><td>Space</td></tr><tr><td>Horn</td><td>○</td><td>H</td></tr>
       <tr><td>Radio</td><td>R1</td><td>R</td></tr><tr><td>Look behind</td><td>Press right stick</td><td>B</td></tr>
       <tr><td>Camera distance</td><td>Create</td><td>C</td></tr><tr><td>Skip time ahead</td><td>D-pad up</td><td>T</td></tr>
-      <tr><td>Change the look</td><td>D-pad right</td><td>V</td></tr><tr><td>Pause</td><td>Options</td><td>Esc</td></tr></table></div>`;
+      <tr><td>Change the look</td><td>D-pad right</td><td>V</td></tr><tr><td>City from above</td><td>D-pad down</td><td>M</td></tr><tr><td>Pause</td><td>Options</td><td>Esc</td></tr></table></div>`;
     this.rootEl.innerHTML = `<div class="panel">
       ${title ? `<div class="native">${t.titleNative}</div><h1>${t.title}</h1><p class="tag">${t.tagline}</p>` : `<h2>${{ pause: 'Paused', settings: 'Settings', controls: 'Controls' }[this.page]}</h2>`}
       ${this.page === 'controls' ? controls : ''}
       <div class="items">${items.map(([label, value], i) => `<button data-i="${i}" class="${i === this.index ? 'sel' : ''}"><span>${label}</span>${value ? `<em>‹ ${value} ›</em>` : ''}</button>`).join('')}</div>
-      <p class="credit">${t.credit ? `Map data ${t.credit}` : ''}</p>
+      <p class="credit">${t.credit ? `Map data ${t.credit}` : ''}${this.credits?.().map((c) => ` · ${c}`).join('') || ''}</p>
       <p class="padline">${this.padName ? `Controller connected: ${this.padName}` : 'To use a controller, pair it with this computer, then press any button on it.'}</p></div>`;
   }
   setPadName(name) { this.padName = name; if (this.open) this.paint(); }

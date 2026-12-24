@@ -81,6 +81,7 @@ export class Input {
     h.pause = kp('Escape') || kp('KeyP') || pp(B.options) || pp(B.pad);
     h.radio = kp('KeyR') || pp(B.r1);
     h.time = kp('KeyT') || pp(B.up);
+    h.city = kp('KeyM') || pp(B.down);
     h.look = kp('KeyV') || pp(B.right);
     h.up = kp('ArrowUp') || kp('KeyW') || pp(B.up) || (ax(1) < -0.6 && !this.stickUp);
     h.down = kp('ArrowDown') || kp('KeyS') || pp(B.down) || (ax(1) > 0.6 && !this.stickDown);
