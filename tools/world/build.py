@@ -443,6 +443,41 @@ def landmark_features(shape, roads):
     return out
 
 
+def build_estates(roads):
+    """Invented farmhouse and villa plots. Adds a driveway to roads; returns buildings, walls, ground and index notes."""
+    out = {"buildings": [], "walls": [], "ground": [], "features": [], "index": []}
+    tree = STRtree([r[0] for r in roads]) if roads else None
+    for key, e in landmarks.ESTATES.items():
+        c = shapely.Point(e["x"], e["z"])
+        if tree is None:
+            continue
+        r = roads[tree.nearest(c)]
+        if r[0].distance(c) > 200:
+            continue                        # a --around test build somewhere else
+        p = r[0].interpolate(r[0].project(c))
+        f = np.array([p.x - c.x, p.y - c.y]); f /= np.hypot(*f)
+        u = np.array([-f[1], f[0]])
+        at = lambda a, b: np.array([c.x, c.y]) + u * a + f * b
+        rect = lambda w, d, a, b: shapely.Polygon([at(a - w / 2, b - d / 2), at(a + w / 2, b - d / 2), at(a + w / 2, b + d / 2), at(a - w / 2, b + d / 2)])
+        W, D = e["plot"]
+        house = next(q for q in e["parts"] if q[0] == "house")
+        door = house[4] + house[2] / 2 + 5
+        roads.append((shapely.LineString([(p.x, p.y), tuple(at(0, door))]), 8, 4.0, 3.0, 0, ""))
+        for what, w, d, a, b, h in e["parts"]:
+            out["buildings"].append((rect(w, d, a, b), SHED if what == "shed" else HOUSE, h))
+        for (a0, b0), (a1, b1) in (((-W / 2, D / 2), (-4, D / 2)), ((4, D / 2), (W / 2, D / 2)), ((W / 2, D / 2), (W / 2, -D / 2)), ((W / 2, -D / 2), (-W / 2, -D / 2)), ((-W / 2, -D / 2), (-W / 2, D / 2))):
+            out["walls"].append((at(a0, b0), at(a1, b1), 0.3, 2.6, WALL))
+        for k, w, d, a, b in e["ground"]:
+            out["ground"].append((rect(w, d, a, b), k))
+        for k, w, d, a, b in e["features"]:
+            q = at(a, b)
+            out["features"].append({"kind": k, "x": round(q[0], 1), "z": round(q[1], 1), "w": w, "d": d, "status": "invented place"})
+        g = at(0, D / 2)
+        out["index"].append({"key": key, "name": e["name"], "x": e["x"], "z": e["z"], "gate": [round(g[0], 1), round(g[1], 1)], "door": [round(v, 1) for v in at(0, door - 5)],
+                             "heading": round(math.atan2(f[0], f[1]), 3), "status": "invented: stands on a plot that is empty in the map"})
+    return out
+
+
 def society_features(g, height, mine):
     """Shapes the view draws from sector76.GROUNDS and MARKETS: canopies, clubhouse, pool, courts and so on."""
     out = [{"kind": k, "x": x, "z": z, "w": w, "d": d, "status": "position is a guess"} for k, x, z, w, d in sector76.GROUNDS]
@@ -487,6 +522,7 @@ def main():
     tiles = defaultdict(lambda: {k: [] for k in ("rects", "polys", "roads", "junctions", "areas", "props")})
 
     roads, rails = read_roads(a.cache)
+    estates = build_estates(roads)
     print(len(roads), "roads", len(rails), "rail pieces")
     t, g = load(a.cache, "building")
     g = shapely.make_valid(g)
@@ -549,6 +585,8 @@ def main():
             continue
         kind[i], height[i], known[i] = {"mall": MALL, "arcade": ARCADE, "luxe": LUXE, "civic": CIVIC, "temple": TEMPLE, "retail": RETAIL | SHOP, None: kind[i]}[k], h or height[i], False
         places[i] = key
+    for p, k, h in estates["buildings"]:
+        g = np.append(g, p); kind = np.append(kind, k); height = np.append(height, h); known = np.append(known, False)
     written, market = {}, []
     for _, x, z, _ in sector76.MARKETS:
         q = g[int(np.argmin(shapely.distance(g, shapely.Point(x, z))))]
@@ -559,6 +597,7 @@ def main():
     for xa, za, xb, zb, deep, h in sector76.STRIPS:
         fence.append((np.array([xa, za + deep / 2]), np.array([xb, zb + deep / 2]), deep, h, RETAIL | SHOP))
         market.append(shapely.buffer(shapely.LineString([(xa, za + deep / 2), (xb, zb + deep / 2)]), deep / 2, cap_style="flat"))
+    fence += estates["walls"]
     lawn = [comp[0][k] for k in home]
     print(int(comp[1].sum()), "gated societies,", len(fence), "wall pieces")
     box = shapely.oriented_envelope(g)
@@ -669,6 +708,8 @@ def main():
                     if out:
                         tiles[tx, tz]["areas"].append((AREAS[k], np.array(out)))
 
+    for p, k in estates["ground"]:
+        lay(p, k)
     for p in sector76.PAVING:
         lay(shapely.Polygon(p), "paved")
     for k, x, z, w, d in sector76.GROUNDS:
@@ -734,11 +775,12 @@ def main():
                     "data": base64.b64encode(ground.tobytes()).decode()},
         "places": {k: [round(v) for v in to_xz(*p)] for k, p in {
             "Sector 76, Noida": (77.3845, 28.5665), "Connaught Place, Delhi": (77.2195, 28.6327),
-            "Saket, Delhi": (77.2190, 28.5245), "Cyber City, Gurgaon": (77.0885, 28.4950)}.items()} | landmarks.VISIT,
+            "Saket, Delhi": (77.2190, 28.5245), "Cyber City, Gurgaon": (77.0885, 28.4950)}.items()} | landmarks.VISIT | {e["name"]: e["gate"] for e in estates["index"]},
         "stations": read_stations(a.cache, rails),
         "landmarks": [{"key": k, "sector": s, "name": landmarks.NAMES.get(k, ("",))[0], "x": x, "z": z, "height": h, "status": "height is a guess"} for k, s, x, z, _, h, _ in landmarks.PLACES],
         "signs": landmark_signs(written, market),
-        "features": landmark_features(written, roads),
+        "features": landmark_features(written, roads) + estates["features"],
+        "estates": estates["index"],
         "sector76": {
             "towers": towers, "parts": parts, "features": features,
             "outline": np.round(shapely.get_coordinates(shapely.simplify(lawn[0].exterior, 1)), 1).tolist() if lawn else [], "eTower": sector76.E_TOWER,

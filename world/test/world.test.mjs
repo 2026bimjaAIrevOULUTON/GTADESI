@@ -43,6 +43,13 @@ for (const [x, z] of [[-6085, 200], [-440, -720], [-1850, -5050]]) {
     const n = p.nearestRoad(f.x, f.z, 40, 8); assert.ok(!n || n.distance > n.width / 2 + 0.5, `${f.kind} at ${f.x},${f.z} is off the road`);
   }
 }
+for (const e of index.estates) {
+  const p = await load(e.x, e.z, 300);
+  assert.ok(p.collide(e.door[0] - Math.sin(e.heading) * 4, e.door[1] - Math.cos(e.heading) * 4, 1).length, `${e.name} has its house`);
+  assert.equal(p.collide(e.gate[0], e.gate[1], 1.2).length, 0, `${e.name} gate is open`);
+  const n = p.nearestRoad(e.gate[0], e.gate[1], 30, 8); assert.ok(n && n.distance < 2.5, `${e.name} driveway reaches the gate`);
+}
+assert.ok(index.estates.length === 2 && Math.hypot(index.estates[0].x - index.estates[1].x, index.estates[0].z - index.estates[1].z) > 1000, "two estates, over a kilometre apart");
 console.log("ok landmarks");
 
 // Sector 76: the society is there, and a person can walk in through every gate.

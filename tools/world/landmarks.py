@@ -23,11 +23,12 @@ NAMES = {                       # key: sign, second line
 CLUBS = ["DO BAJE", "TOTA ROOM", "KOHRA BAR", "CHHAT PE", "OONCHI AWAAZ", "SIDE EFFECT", "LAST LOCAL", "PAANCHVI MANZIL", "BIJLI GHAR", "NAAGIN LOUNGE"]
 # Sector 76 market boards: name, and a point just in front of the wall it hangs on
 SHOPS = [
-    ("MALLIKA BOUTIQUE", -352, 14), ("AADHA INCH TAILORS", -322, 12), ("CHHAYA PHOOL BHANDAR", -312, 11),
+    ("AADHA INCH TAILORS", -322, 12), 
     ("DO COPY PHOTOSTAT", -284, 9), ("GEYSER WALA", -256, 7), ("ZERO DUE MOBILE REPAIR", -222, 4), ("DHOBI DRY CLEANERS", -205, 3),
     ("THANDA DOODH DAIRY", -180, -192), ("GARAM SAMOSA CORNER", -160, -186), ("RAAT RANI CHEMIST", -150, -207),
 ]
-STALLS = [("MOMO NO. 7", -276, 5.2, 3.06), ("CHAAR CHAI", -262, 4.2, 3.06)]       # carts on the pavement: name, x, z, heading
+# The mission code has its own boutique, flower stall and tailor at x -232 to -260; keep clear of them.
+STALLS = [("MOMO NO. 7", -291, 7.3, 3.06), ("CHAAR CHAI", -284, 6.8, 3.06)]       # carts on the pavement: name, x, z, heading
 
 # key, sector, x, z (any point on the mapped building), kind, height in metres, a point in front of the sign
 PLACES = [
@@ -62,6 +63,18 @@ FEATURES = [
     ("dome", -7147, -158, 44, 30), ("spires", -3323, -2233, 40, 30),
     ("stadium", -4442, -2609, 200, 200),
 ]
+# Places that exist only in the story. Each stands on a plot that is empty in the map, so it copies
+# no real property. key, plot centre x, z. Sizes are in metres: across, then front to back, the
+# front being the side of the nearest road.
+ESTATES = {
+    "orbit": {"name": "Orbit farmhouse", "x": -22220, "z": 12823, "plot": (130, 100),
+              # what, across, depth, centre across, centre toward the road, height
+              "parts": [("house", 28, 14, 0, -18, 8), ("shed", 5, 4, 54, -42, 3)],
+              "ground": [("park", 62, 34, -8, 16), ("paved", 34, 14, 0, -38), ("paved", 12, 10, 0, -6)],
+              "features": [("stage", 12, 7, -30, 16), ("lights", 44, 26, -4, 16)]},
+    "chaabi": {"name": "Chaabi villa", "x": -18840, "z": 10943, "plot": (44, 38),
+               "parts": [("house", 16, 12, 0, -6, 7)], "ground": [("paved", 20, 9, 0, 7), ("park", 12, 9, -14, 7)], "features": []},
+}
 # Parks and grounds whose buildings are halls and ticket offices, not houses: x, z, radius
 NO_HOMES = [(-7147, -158, 260), (-5735, 200, 420)]
 # Places the explorer can jump to
