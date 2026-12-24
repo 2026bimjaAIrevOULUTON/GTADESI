@@ -2,6 +2,7 @@
 // Each kind is one small merged model drawn many times. Purely for looks: nothing here blocks the way.
 import * as THREE from 'three';
 import { MeshBuilder } from './meshbuilder.js';
+import { instanceProp } from './props.js';
 
 const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), V = new THREE.Vector3(), S = new THREE.Vector3();
 const at = (x, y, z, rx = 0, ry = 0, rz = 0, sx = 1, sy = sx, sz = sx) => M.compose(V.set(x, y, z), Q.setFromEuler(E.set(rx, ry, rz)), S.set(sx, sy, sz)).clone();
@@ -63,10 +64,11 @@ const SCOOT_PAINT = [0xe9e6de, 0x8fb6c9, 0xb3202a, 0x2c2c30, 0xd9c063, 0x6c7a86]
 const SHADE = [0xd94b3b, 0xf2c230, 0x2f8f5b, 0xf0ede4, 0x2d6fb5];
 
 /** boards: the shop boards from boards.js (x, z, nx, nz = where each shopfront is and which way it faces). */
-export function buildDressing(world, boards, amount = 1) {
+export function buildDressing(world, boards, amount = 1, props = {}) {
   const group = new THREE.Group(); group.name = 'dressing';
   if (amount <= 0) return group;
-  const lists = { bike: [], scooter: [], cart: [], crates: [], tarp: [] };
+  const lists = { bike: [], scooter: [], cart: [], crates: [], tarp: [] }, extra = { 'plastic-chair': [], dustbin: [], 'trash-bag': [], 'cardboard-box': [] };
+  const drop = (name, x, z, h, s = 1) => { if (props[name] && clear(x, z, 0.4)) extra[name].push(new THREE.Matrix4().compose(new THREE.Vector3(x, world.map.groundAt(x, z), z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, h, 0)), new THREE.Vector3(s, s, s))); };
   const put = (kind, x, z, h, color, s = 1) => lists[kind].push({ x, z, h, color, s });
   const clear = (x, z, r) => !world.map.collide(x, z, r, 0.2).length && !world.onRoad(x, z);
   for (const [i, b] of boards.entries()) {
@@ -81,6 +83,10 @@ export function buildDressing(world, boards, amount = 1) {
       put(sc ? 'scooter' : 'bike', x, z, face + Math.PI + (hash(i, k, 11) - 0.5) * 0.5, paint[Math.floor(hash(i, k, 13) * paint.length)]);
     }
     if (hash(i, 5) < 0.6) { const u = start - 3.2, x = b.x + b.nx * (d + 0.6) + tx * u, z = b.z + b.nz * (d + 0.6) + tz * u; if (clear(x, z, 1.2)) put('cart', x, z, face + Math.PI / 2 + (hash(i, 6) - 0.5) * 0.6, SHADE[Math.floor(hash(i, 8) * SHADE.length)]); }
+    // Shop-front clutter from the prop models: a chair or two by the door, a bin, rubbish and boxes at the side.
+    if (hash(i, 31) < 0.7) for (let k = 0; k < 1 + Math.floor(hash(i, 32) * 2.5); k++) drop('plastic-chair', b.x + b.nx * (1.1 + hash(i, k, 33) * 0.5) + tx * (-1.2 + k * 0.8), b.z + b.nz * (1.1 + hash(i, k, 33) * 0.5) + tz * (-1.2 + k * 0.8), face + (hash(i, k, 34) - 0.5) * 1.2);
+    if (hash(i, 35) < 0.4) drop('dustbin', b.x + b.nx * 1.0 + tx * 3.6, b.z + b.nz * 1.0 + tz * 3.6, hash(i, 36) * 6);
+    if (hash(i, 37) < 0.5) for (let k = 0; k < 3; k++) drop(k === 1 ? 'cardboard-box' : 'trash-bag', b.x + b.nx * (0.6 + k * 0.25) - tx * (3.4 + hash(i, k, 38) * 0.8), b.z + b.nz * (0.6 + k * 0.25) - tz * (3.4 + hash(i, k, 38) * 0.8), hash(i, k, 39) * 6, 0.85 + hash(i, k, 40) * 0.4);
     for (const s of [-1, 1]) if (hash(i, s, 15) < 0.55) { const x = b.x + b.nx * 0.7 + tx * s * 2.9, z = b.z + b.nz * 0.7 + tz * s * 2.9; if (clear(x, z, 0.5)) put('crates', x, z, face + hash(i, s, 17) * 0.6, 0xffffff); }
   }
   // Outside each society gate: a couple of carts and a few bikes waiting on the verge.
@@ -111,6 +117,7 @@ export function buildDressing(world, boards, amount = 1) {
     for (const mesh of group.children) { for (let i = 0; i < mesh.count; i++) { mesh.getMatrixAt(i, M); P.setFromMatrixPosition(M); if ((P.x - x) ** 2 + (P.z - z) ** 2 < r * r) { mesh.setMatrixAt(i, zero); n++; } } mesh.instanceMatrix.needsUpdate = true; }
     return n;
   };
-  group.userData.counts = Object.fromEntries(Object.entries(lists).map(([k, l]) => [k, l.length]));
+  for (const [name, list] of Object.entries(extra)) if (list.length) for (const mesh of [...instanceProp(props[name], list).children]) group.add(mesh);
+  group.userData.counts = Object.fromEntries([...Object.entries(lists), ...Object.entries(extra)].map(([k, l]) => [k, l.length]));
   return group;
 }
