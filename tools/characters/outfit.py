@@ -149,7 +149,10 @@ class Dress:
         t, p, n = C.clip(self.tri, s, v, self.n)
         t, p, n = C.subdivide(t, p, n)
         q = C.smooth(p, t, 5, 0.5)
-        q = self.skin.push(q, np.full(len(q), 0.0028))
+        q = (self.loose if o.get("loose") else self.skin).push(q, np.full(len(q), o.get("loose", 0.0028)))
+        if o.get("loose"):  # trousers hang straighter than the leg under them
+            sm = C.smooth(q, t, 40, 0.5)
+            q = sm + R.vertex_normals(sm, t) * (o["loose"] * 1.2)
         n = R.vertex_normals(q, t)
         # bunching at the ankle, pull lines behind the knee and at the hip crease
         y = q[:, 1]
@@ -160,7 +163,7 @@ class Dress:
         n = R.vertex_normals(q, t)
         col = np.ones((len(q), 3))
         col *= (1 - 0.35 * np.exp(-((y - (waist - 0.0455)) / 0.0018) ** 2))[:, None]
-        m = self.material("cloth_leggings", o["color"], "knit", rough=0.92, sheen=0.5, normal=0.45)
+        m = self.material("cloth_leggings", o["color"], o.get("fabric", "knit"), rough=0.92, sheen=o.get("sheen", 0.5), normal=o.get("normal", 0.45))
         self.emit("leggings", m, q, t, C.tangent_uv(q, 0.09) * [1, 1], color=col, collide=False)
         self.b.covered |= (s > 0.012)
 
@@ -360,6 +363,77 @@ class Dress:
         V, N, T = np.concatenate(V), np.concatenate(N), np.concatenate(T)
         N /= np.linalg.norm(N, axis=1, keepdims=True)
         self.emit("buttons", m, V, T, np.zeros((len(V), 2)), thick=0, n=N)
+
+    def boots(self, o):
+        """Ankle boots: the foot and lower shin wrapped in one smooth leather shell on a thick sole."""
+        B, v = self.B, self.v
+        H, top = o.get("sole", 0.03), o.get("top", 0.2)
+        self.b.lift = H
+        m = self.material("cloth_boot", o["color"], "leather", rough=o.get("rough", 0.4), sheen=0.1, normal=0.5)
+        mo = self.material("cloth_boot_sole", o.get("soleColor", [22, 20, 19]), "leather", rough=0.9, sheen=0, normal=0.6)
+        import cv2
+        s = np.where(self.arm > 0.3, -0.05, top - v[:, 1])
+        self.b.covered |= (s > 0.012)
+        ys = np.concatenate([[0.0, 0.006], np.linspace(0.014, 0.1, 9), np.linspace(0.115, top, 6)])
+        th = np.linspace(0, 2 * np.pi, 36, endpoint=False)
+        ray = np.stack([np.cos(th), np.sin(th)], 1)
+        soles = {}
+        for sd in ("left", "right"):  # stacked outlines: each is the hull of the foot and shin above that height, so toes never show
+            sg = 1 if sd == "left" else -1
+            on = np.zeros(len(v), bool)
+            on[np.unique(self.tri)] = True  # the body surface only, not the base mesh's helper geometry
+            fv = v[on & (v[:, 0] * sg > 0) & (v[:, 1] < top + 0.1) & (self.arm < 0.1)]
+            rings = []
+            for y in ys:
+                pts = fv[fv[:, 1] >= min(y, 0.012) - 0.002][:, [0, 2]] if y < 0.1 else fv[(fv[:, 1] >= y - 0.05) & (fv[:, 1] <= y + 0.07)][:, [0, 2]]
+                if y < 0.1:
+                    pts = fv[fv[:, 1] >= max(y - 0.006, 0)][:, [0, 2]]
+                assert len(pts) > 3, (sd, y, len(fv), float(fv[:, 1].min()) if len(fv) else None)
+                hull = cv2.convexHull((pts * 1000).astype(np.float32))[:, 0].astype(np.float64) / 1000
+                c = hull.mean(0)
+                e0, e1 = hull, np.roll(hull, -1, 0)
+                ed = e1 - e0
+                den = ray[:, None, 0] * ed[None, :, 1] - ray[:, None, 1] * ed[None, :, 0]
+                den = np.where(np.abs(den) < 1e-12, 1e-12, den)
+                w0 = e0[None] - c
+                tt = (w0[..., 0] * ed[None, :, 1] - w0[..., 1] * ed[None, :, 0]) / den
+                uu = (w0[..., 0] * ray[:, None, 1] - w0[..., 1] * ray[:, None, 0]) / den
+                tt = np.where((tt > 0) & (uu >= -1e-6) & (uu <= 1 + 1e-6), tt, np.inf)
+                r = tt.min(1)
+                r = np.where(np.isfinite(r), r, np.nanmedian(r[np.isfinite(r)])) + o.get("ease", 0.008) * (0.6 if y < 0.01 else 1)
+                rings.append(np.stack([c[0] + ray[:, 0] * r, np.full(36, y), c[1] + ray[:, 1] * r], 1))
+            Rg = np.array(rings)
+            for _ in range(2):  # soften steps between outlines
+                Rg[1:-1, :, [0, 2]] = (Rg[:-2, :, [0, 2]] + 2 * Rg[1:-1, :, [0, 2]] + Rg[2:, :, [0, 2]]) / 4
+            Rg[-1] = Rg[-1].mean(0) + (Rg[-1] - Rg[-1].mean(0)) * [1.04, 1, 1.04]
+            nr, m_ = Rg.shape[:2]
+            g = np.arange(nr * m_).reshape(nr, m_)
+            g2 = np.roll(g, -1, 1)
+            T = np.concatenate([np.stack([g[:-1], g2[:-1], g2[1:]], -1).reshape(-1, 3), np.stack([g[:-1], g2[1:], g[1:]], -1).reshape(-1, 3)])
+            V = Rg.reshape(-1, 3)
+            fn = np.cross(V[T[:, 1]] - V[T[:, 0]], V[T[:, 2]] - V[T[:, 0]])
+            if (fn * (V[T[:, 0]] - V.mean(0)) * [1, 0, 1]).sum() < 0:
+                T = T[:, ::-1]
+            uv = np.stack([np.tile(th / (2 * np.pi), nr) * 3, np.repeat(ys, m_) * 8], 1)
+            self.emit(f"boot_{sd}", m, V, T, uv, collide=True, thick=0.003)
+            soles[sd] = Rg[0][:, [0, 2]]
+        for sd in ("left", "right"):  # sole: the boot outline near the ground, extruded down
+            sg = 1 if sd == "left" else -1
+            hull = soles[sd]
+            c = hull.mean(0)
+            hull = c + (hull - c) * 1.03
+            k = len(hull)
+            ring = lambda y: np.stack([hull[:, 0], np.full(k, y), hull[:, 1]], 1)
+            V = np.concatenate([ring(0.004), ring(-H), [[c[0], -H, c[1]]]])
+            i = np.arange(k)
+            j = (i + 1) % k
+            T = np.concatenate([np.stack([i, j, k + j], 1), np.stack([i, k + j, k + i], 1), np.stack([k + j, k + i, np.full(k, 2 * k)], 1)])
+            fn = np.cross(V[T[:, 1]] - V[T[:, 0]], V[T[:, 2]] - V[T[:, 0]])
+            if (fn[:k] * (V[T[:k, 0]] - [c[0], 0, c[1]])).sum() < 0:
+                T = T[:, ::-1]
+            W = np.zeros((len(V), len(B.names)))
+            W[:, B.names.index(f"{sd}Foot")] = 1
+            self.emit(f"bootsole_{sd}", mo, V, T, V[:, [0, 2]] * 8, W=W, thick=0)
 
     def sandals(self, o):
         B, v = self.B, self.v

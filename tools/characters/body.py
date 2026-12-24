@@ -80,7 +80,7 @@ class Body:
             for k, w in src.items():
                 m[k] = m.get(k, 0) + w
         v = mh.morph(m)
-        if spec.get("landmarks"):
+        if spec.get("landmarks") and "res" in spec["landmarks"]:
             v = self._warp(v, spec["landmarks"])
         self.targets = m
         body = b.verts("body")
