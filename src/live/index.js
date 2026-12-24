@@ -30,7 +30,7 @@ export class Live {
   constructor(scene, { sky, traffic, settings, base, fetcher, storage, now = Date.now }) {
     Object.assign(this, { sky, traffic, settings, now });
     this.feed = new Feed(base, { fetcher, storage, now });
-    this.air = []; this.sats = []; this.up = []; this.fx = null; this.wx = null; this.source = 'simulated'; this.tick = 0; this.flash = 0; this.forced = null; this.today = null;
+    this.air = []; this.sats = []; this.up = []; this.fx = null; this.wx = null; this.source = 'simulated'; this.tick = 0; this.flash = 0; this.forced = null; this.today = null; this.held = false;
     this.skyMs = now(); this.orbits = null; this.sample = {};
 
     // Aircraft: drawn on a sphere just inside the view limit, a little larger than life so they read as aircraft.
@@ -58,7 +58,9 @@ export class Live {
   }
 
   /** The hour the clock should show when it follows the real time in Noida, or null for the story clock. */
-  get clock() { return this.settings.clock ? noidaHour(this.now()) : null; }
+  get clock() { return this.settings.clock && !this.held ? noidaHour(this.now()) : null; }
+  /** A story scene that sets its own hour calls holdClock(true), and holdClock(false) when it ends, so the real clock does not pull the hour back. */
+  holdClock(on) { this.held = !!on; }
   /** Weather for the whole day from a story beat, or null. A scene's force() and the player's own choice in Settings both win over it. */
   suggest(kind) { if (kind !== this.today) { this.today = kind; this.tick = 0; } }
   /** The approved story beats file { at, list }, or null offline or with the live setting off. Unchecked: read it through beatsFor(). */
@@ -110,7 +112,7 @@ export class Live {
 
   drawSatellites(dt, hour, cam, night) {
     // Satellites cross the sky at their real pace even though the story clock runs fast. The two are lined up again each day, unseen.
-    if (this.settings.clock) this.skyMs = this.now(); else if (night < 0.4) this.skyMs = atNoidaHour(this.now(), hour); else this.skyMs += dt * 1000;
+    if (this.clock != null) this.skyMs = this.now(); else if (night < 0.4) this.skyMs = atNoidaHour(this.now(), hour); else this.skyMs += dt * 1000;
     const g = this.dots.geometry, clear = clamp((night - 0.5) * 2, 0, 1) * (1 - this.fx.cloud * 0.9) * (1 - this.fx.fog) * (1 - this.fx.haze * 0.55);
     this.dots.visible = clear > 0.03; if (!this.dots.visible) { this.up.length = 0; return; }
     const sun = sunVector(this.skyMs), P = g.attributes.position, C = g.attributes.color, s = this.sample; let n = 0; this.up.length = 0;

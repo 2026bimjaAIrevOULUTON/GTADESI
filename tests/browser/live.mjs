@@ -36,13 +36,13 @@ const working = open(FEED, (r) => r.fulfill({ json: files[r.request().url().spli
     // Late at night most drivers have gone home; at rush hour they are back.
     const out1 = () => g.traffic.vehicles.filter((v) => v.ai && !v.away).length;
     g.live.force('clear'); g.setHour(3); g.step(2); g.state.hour = 3; for (let k = 0; k < 40; k++) { g.setHour(3); g.step(60); } out.late = out1(); for (let k = 0; k < 30; k++) { g.setHour(18.5); g.step(60); } out.rush = out1(); out.lost = g.traffic.vehicles.filter((v) => v.away).length;
-    g.settings.clock = true; g.step(2); const d = new Date(Date.now() + 19800000); out.clock = Math.abs(g.state.hour - d.getUTCHours() - d.getUTCMinutes() / 60) < 0.05;
+    g.settings.clock = true; g.step(2); const d = new Date(Date.now() + 19800000); out.clock = Math.abs(g.state.hour - d.getUTCHours() - d.getUTCMinutes() / 60) < 0.05; g.live.holdClock(true); g.state.hour = 3; g.step(2); out.scene = Math.abs(g.state.hour - 3) < 0.5; g.live.holdClock(false); g.step(1); out.back = Math.abs(g.state.hour - d.getUTCHours() - d.getUTCMinutes() / 60) < 0.1;
     return out;
   });
   assert.deepEqual(t.errors, []); assert.equal(r.source, 'live'); assert.equal(r.text, 'Heavy rain'); assert.ok(r.rain > 0.6 && r.falling && r.real && r.air > 3);
   assert.equal(r.beats, 1); assert.equal(r.off, null); assert.deepEqual(r.order, ['story Dense fog', 'chosen Clear', 'chosen Thunderstorm', 'live Heavy rain']);
   assert.ok(r.open && r.held && r.closed && r.goes, 'the city screen opens, holds the game and closes'); assert.ok(r.colours > 12, 'and draws a map');
-  assert.match(r.side, /27°.*Heavy rain.*Real report/s); assert.match(r.credit, /OpenStreetMap.*NOAA.*CelesTrak/); assert.ok(r.late < 7 && r.rush > 15, `drivers ${r.late} late, ${r.rush} at rush hour`); assert.ok(r.clock);
+  assert.match(r.side, /27°.*Heavy rain.*Real report/s); assert.match(r.credit, /OpenStreetMap.*NOAA.*CelesTrak/); assert.ok(r.late < 7 && r.rush > 15, `drivers ${r.late} late, ${r.rush} at rush hour`); assert.ok(r.clock); assert.ok(r.scene, 'a scene can hold its own hour'); assert.ok(r.back, 'the real clock returns after the scene');
   await t.close(); return r;
 });
 const broken = open(FEED).then(async (t) => {

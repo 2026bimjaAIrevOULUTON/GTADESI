@@ -65,7 +65,7 @@ Map data © OpenStreetMap contributors, Overture Maps Foundation (ODbL 1.0). See
 
 Settings has switches for the weather, for real weather on or off, and for a clock that follows real Noida time. With "Real weather from the internet" off, the game makes no internet requests.
 
-Approved story beats use the same road: `story/beats.json` on `main` is copied to `live-data` by the job, and `live.beats` hands it to the game, which reads it through `beatsFor()`. A beat can set the day's weather with `live.suggest('fog')`; a scene's `live.force()` and the player's own setting both win over it.
+Approved story beats use the same road: `story/beats.json` on `main` is copied to `live-data` by the job, and `live.beats` hands it to the game, which reads it through `beatsFor()`. A beat can set the day's weather with `live.suggest('fog')`; a scene's `live.force()` and the player's own setting both win over it. A scene that sets its own hour calls `live.holdClock(true)` and `live.holdClock(false)` when it ends, so the player's real-clock setting does not pull the hour back.
 
 The real data comes from a scheduled job, `.github/workflows/live-feed.yml`. It fetches twice an hour and keeps two small files on the `live-data` branch, which the game reads. The schedule runs only from the `main` branch, and GitHub pauses it after 60 days without a commit; the Actions tab has a button to start it again. The address is `liveFeed` in `src/theme.js`. The player's browser contacts GitHub only, never the data services.
 
