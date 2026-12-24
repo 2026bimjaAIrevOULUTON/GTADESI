@@ -124,7 +124,8 @@ async function boot() {
   nextErrand();
 
   // ---------- story ----------
-  const castPacks = Object.fromEntries(await Promise.all(CAST_IDS.map(async (id) => [id, await loadCharacter(id)])));
+  // At the club Sukriti wears her party sari when that model is in the folder; otherwise the one from home.
+  const castPacks = Object.fromEntries(await Promise.all(CAST_IDS.map(async (id) => [id, await loadCharacter(id === 'wife' ? 'sonakshi_sari' : id)])));
   const mission = new LaalBahi({ packs: { ...castPacks, wife: castPacks.wife || homePack }, scene, world, places, tex, theme: THEME, player, hud, audio, input, state, sky: () => sky, save: () => persist() }, saved.mission);
   // Street dressing keeps clear of where the story's people stand and of the doors the player walks up to.
   for (const n of Object.values(mission.people)) if (!n.place) dressing.userData.clearAround(n.x, n.z, 4);
