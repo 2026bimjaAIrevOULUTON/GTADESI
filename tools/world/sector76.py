@@ -20,6 +20,9 @@ MARKETS = [("Street 76 market", -165, -188, 3), ("Street 76 market", -140, -219,
 # One-storey shop rows in front of the towers (seen in public videos): (x, z) of both ends of the
 # front, which runs along the road, then depth and height
 STRIPS = [(-361, 17.5, -306, 13, 10, 4), (-302, 12.7, -250, 8.5, 10, 4), (-246, 8.2, -194, 4, 10, 4)]
+# Pavement kept empty for the mission's own fronts and stalls (src/missions/places.js): x from, x to.
+# Nothing of the map stands there between the shop row and the kerb: no cart, board, tree or lamp.
+KEEP_CLEAR = [(-312, -304), (-260.5, -251.5), (-250.5, -246.5), (-235, -229)]
 OPEN_FRONT = (-368, -8, -188, 32)       # no boundary wall across the shops
 # Things inside the society that videos and listings show. They exist, but WHERE is a guess:
 # they are placed on open ground. kind, x, z, east-west size, north-south size
