@@ -51,6 +51,14 @@ Sounds, music, names, signs, interface, vehicles, buildings and most textures in
 | grass-patchy | Ground037 | ambientCG (Lennart Demes) | ambientCG | https://ambientcg.com/a/Ground037 | CC0 1.0 |
 | dirt | Dirt | Charlotte Baglioni | Poly Haven | https://polyhaven.com/a/dirt | CC0 1.0 |
 
+Skies used only for lighting and reflections (`textures/sky-*.js`), also CC0 1.0:
+
+| File | Asset | Author | Source | Page | Licence |
+|---|---|---|---|---|---|
+| sky/dusk-clear.hdr | Qwantani Dusk 2 (Pure Sky) | Greg Zaal, Jarod Guest | Poly Haven | https://polyhaven.com/a/qwantani_dusk_2_puresky | CC0 1.0 |
+| sky/night-city-glow.hdr | Kloppenheim 07 (Pure Sky) | Greg Zaal, Jarod Guest | Poly Haven | https://polyhaven.com/a/kloppenheim_07_puresky | CC0 1.0 |
+| sky/haze-day.hdr | Kloofendal Misty Morning (Pure Sky) | Greg Zaal | Poly Haven | https://polyhaven.com/a/kloofendal_misty_morning_puresky | CC0 1.0 |
+
 ## Prop models
 
 `props/` holds furniture, plant and street models packed by `tools/pack-props.mjs`. All are CC0 1.0 (public domain), reduced in size but otherwise unchanged. The game runs without the folder, on plain shapes.

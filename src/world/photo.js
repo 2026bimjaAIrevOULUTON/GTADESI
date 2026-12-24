@@ -2,6 +2,7 @@
 // Each arrives through a <script> tag: textures/<name>.js calls TEXTURE(name, { size, color, normal, orm }) with the pictures as data URLs.
 // Without the folder the game still runs on its own painted textures.
 import * as THREE from 'three';
+import { HDRLoader } from 'three/examples/jsm/loaders/HDRLoader.js';
 
 const waiting = new Map();
 function script(src, hook) {
@@ -66,4 +67,36 @@ export function photoGround(stack, photos, layers, size = 1024, span = 6) {
   const t = new THREE.DataArrayTexture(data, size, size, depth);
   t.colorSpace = stack.colorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.anisotropy = stack.anisotropy; t.needsUpdate = true;
   return t;
+}
+
+/**
+ * Light from photographed skies: each one is turned into a reflection and ambient light map, and the one that fits
+ * the hour lights the scene. The sky you see is still drawn by the game. Returns null when the sky files are not there.
+ */
+export async function loadSkyLight(renderer, base = 'textures/') {
+  const listed = await script(`${base}index.js`, (ok, el) => { globalThis.TEXTURES = (ids) => { el.remove(); ok(new Set(ids)); }; });
+  const names = ['haze-day', 'dusk-clear', 'night-city-glow'];
+  if (!listed || !names.every((n) => listed.has('sky-' + n))) return null;
+  globalThis.TEXTURE = (name, data) => waiting.get(name)?.(data);
+  const pmrem = new THREE.PMREMGenerator(renderer), maps = {};
+  for (const n of names) {
+    const data = await script(`${base}sky-${n}.js`, (ok, el) => waiting.set('sky-' + n, (d) => { el.remove(); ok(d); }));
+    if (!data?.hdr) { pmrem.dispose(); return null; }
+    const bin = atob(data.hdr), buf = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) buf[i] = bin.charCodeAt(i);
+    const img = new HDRLoader().parse(buf.buffer);
+    const t = new THREE.DataTexture(img.data, img.width, img.height, THREE.RGBAFormat, img.type); t.mapping = THREE.EquirectangularReflectionMapping; t.colorSpace = THREE.LinearSRGBColorSpace; t.minFilter = t.magFilter = THREE.LinearFilter; t.flipY = true; t.needsUpdate = true;
+    maps[n] = pmrem.fromEquirectangular(t).texture; t.dispose();
+  }
+  pmrem.dispose();
+  // Which sky lights which hours, and how strongly. Strength dips to nothing at each change-over so the swap is not seen.
+  const SLOTS = [[0, 5.2, 'night-city-glow', 0.55], [5.2, 7.4, 'dusk-clear', 0.3], [7.4, 16.6, 'haze-day', 0.1], [16.6, 19.3, 'dusk-clear', 0.3], [19.3, 24, 'night-city-glow', 0.55]];
+  return {
+    maps,
+    /** Call after the sky's own update each frame. */
+    apply(scene, hour, indoors = false) {
+      const h = ((hour % 24) + 24) % 24, s = SLOTS.find(([a, b]) => h >= a && h < b) || SLOTS[0];
+      const edge = Math.min(h - s[0], s[1] - h, 0.25) / 0.25;                         // 0 at a change-over, 1 a quarter hour away
+      scene.environment = maps[s[2]]; scene.environmentIntensity = s[3] * (0.35 + 0.65 * edge) * (indoors ? 0.5 : 1);     // rooms see only a little of the sky
+    },
+  };
 }
