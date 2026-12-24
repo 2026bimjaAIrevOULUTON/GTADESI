@@ -473,6 +473,9 @@ class Dress:
             X = np.array([1.0, 0, 0])
             N = C_ * np.cos(Bb)[..., None] + X * np.sin(Bb)[..., None]
             V = c + [0.0, 0.003 - r * 0.8, 0] + C_ * r * np.array([1, 1.15, 1]) + N * tw[..., None]
+            k = sg * o.get("turn", 0.9)  # turned to face partly forward, as hoops hang
+            Ry = np.array([[np.cos(k), 0, np.sin(k)], [0, 1, 0], [-np.sin(k), 0, np.cos(k)]])
+            V, N = c + (V - c) @ Ry.T + [sg * 0.002, 0, 0], N @ Ry.T
             g = np.arange(25 * 9).reshape(25, 9)
             T = np.concatenate([np.stack([g[:-1, :-1], g[1:, :-1], g[1:, 1:]], -1).reshape(-1, 3), np.stack([g[:-1, :-1], g[1:, 1:], g[:-1, 1:]], -1).reshape(-1, 3)])
             V, N = V.reshape(-1, 3), N.reshape(-1, 3)
