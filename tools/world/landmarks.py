@@ -74,6 +74,15 @@ ESTATES = {
               "features": [("stage", 12, 7, -30, 16), ("lights", 44, 26, -4, 16)]},
     "chaabi": {"name": "Chaabi villa", "x": -18840, "z": 10943, "plot": (44, 38),
                "parts": [("house", 16, 12, 0, -6, 7)], "ground": [("paved", 20, 9, 0, 7), ("park", 12, 9, -14, 7)], "features": []},
+    # No crime scenes in these three. Boards: text, second line, style, width, height, height above ground.
+    "sideb": {"name": "Side B listening bar, Saket", "x": -16450, "z": 4757, "plot": (30, 26), "wall": False,
+              "parts": [("bar", 14, 10, 0, 1, 7)], "ground": [("paved", 24, 7, 0, 9.5)], "features": [],
+              "signs": [("SIDE B", "LISTENING BAR", "neon", 6, 1.6, 4.9)]},
+    "penthouse": {"name": "Penthouse tower, Golf Course Road", "x": -27988, "z": 13178, "plot": (64, 64),
+                  "parts": [("tower", 30, 30, 0, -6, 125)], "ground": [("paved", 44, 12, 0, 20), ("park", 60, 10, 0, -26)], "features": []},
+    "zamindar": {"name": "Hotel Zamindar, Aerocity", "x": -25971, "z": 2030, "plot": (92, 64), "wall": False,
+                 "parts": [("hotel", 64, 22, 0, -10, 26)], "ground": [("paved", 76, 24, 0, 16)], "features": [],
+                 "signs": [("HOTEL ZAMINDAR", "होटल ज़मींदार", "mall", 22, 4.5, 21)]},
 }
 # Parks and grounds whose buildings are halls and ticket offices, not houses: x, z, radius
 NO_HOMES = [(-7147, -158, 260), (-5735, 200, 420)]
