@@ -150,7 +150,8 @@ export class Traffic {
   updatePed(ped, dt, player) {
     const pd2 = (ped.x - player.x) ** 2 + (ped.z - player.z) ** 2;
     if (pd2 > 210 * 210 || !ped.seg || ped.seg.dead) { this.placePed(ped, player, 70, 170); ped.down = 0; }
-    ped.p.root.visible = pd2 < 95 * 95; ped.p.far = pd2 > 40 * 40;                   // far figures move their limbs less often
+    ped.p.root.visible = pd2 < 70 * 70; ped.p.far = pd2 > 40 * 40;
+    const shade = pd2 < 28 * 28; if (shade !== ped.shade) { ped.shade = shade; ped.p.root.traverse((o) => { if (o.isMesh) o.castShadow = shade; }); }   // only near walkers cast shadows                   // far figures move their limbs less often
     ped.tick -= dt; if (ped.tick < 0) { ped.tick = 0.4; ped.onRoad = this.world.onRoad(ped.x, ped.z); }
     if (ped.down > 0) {
       ped.down -= dt; ped.x += ped.vx * dt; ped.z += ped.vz * dt; ped.vx *= 1 - damp(5, dt); ped.vz *= 1 - damp(5, dt);
