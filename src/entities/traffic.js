@@ -1,14 +1,17 @@
 // Traffic and pedestrians. Traffic drives the same Vehicle physics as the player, steered along lane paths.
 import * as THREE from 'three';
 import { Vehicle, TYPES } from './vehicle.js';
-import { Person, SKINS, CLOTHES } from './person.js';
+import { SKINS, CLOTHES } from './person.js';
+import { makePerson } from './rig.js';
 import { rng, clamp, wrapAngle, damp, lerpAngle } from '../core/math.js';
 const R = rng(4242), rand = () => R.next();
 const MIX = ['hatch', 'hatch', 'hatch', 'sedan', 'sedan', 'suv', 'suv', 'auto', 'auto', 'auto', 'bus'];
 const hash = (x, z) => { const v = Math.sin(x * 12.9898 + z * 78.233) * 43758.5453; return v - Math.floor(v); };
 
 export class Traffic {
-  constructor(scene, world, theme, tex, counts) {
+  /** packs: loaded character models to use for walkers, in turn. Empty means the built-in figures. */
+  constructor(scene, world, theme, tex, counts, packs = []) {
+    this.packs = packs;
     this.scene = scene; this.world = world; this.net = world.roads; this.theme = theme; this.tex = tex; this.counts = counts;
     this.vehicles = []; this.peds = [];
     this.park(world.spawn, counts);
@@ -130,8 +133,7 @@ export class Traffic {
 
   addPed(near) {
     const female = R.chance(0.45);
-    const p = new Person({ skin: R.pick(SKINS), top: R.pick(CLOTHES), legs: R.pick([0x1d2430, 0x3b3f46, 0x2a2118, 0x4a5568, 0xe9e2d0]), kurta: R.chance(female ? 0.7 : 0.25), longHair: female, hair: R.pick([0x14100e, 0x1e1712, 0x2a2a2a, 0x6b6b6b]), height: R.range(0.9, 1.04), shoes: R.pick([0x2a2a2a, 0x5a3a22, 0xd8d2c6]) }, false);
-    p.torsoCast = true;
+    const p = makePerson(this.packs.length ? this.packs[this.peds.length % this.packs.length] : null, { skin: R.pick(SKINS), top: R.pick(CLOTHES), legs: R.pick([0x1d2430, 0x3b3f46, 0x2a2118, 0x4a5568, 0xe9e2d0]), kurta: R.chance(female ? 0.7 : 0.25), longHair: female, hair: R.pick([0x14100e, 0x1e1712, 0x2a2a2a, 0x6b6b6b]), height: R.range(0.9, 1.04), shoes: R.pick([0x2a2a2a, 0x5a3a22, 0xd8d2c6]) }, false);
     const ped = { p, off: R.range(0.5, 1.3), speed: R.range(1.1, 1.7), x: 0, z: 0, h: 0, down: 0, panic: 0, vx: 0, vz: 0, onRoad: false, tick: R.range(0, 0.4) };
     this.placePed(ped, near, 5, 170); this.scene.add(p.root); this.peds.push(ped);
   }

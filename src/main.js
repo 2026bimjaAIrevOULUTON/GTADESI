@@ -11,6 +11,7 @@ import { WorldView } from '../world/view.js';
 import { Sky } from './world/sky.js';
 import { buildTower } from './world/towerview.js';
 import { Player } from './entities/player.js';
+import { loadCharacter, makePerson } from './entities/rig.js';
 import { Traffic } from './entities/traffic.js';
 import { collideVehicles } from './entities/vehicle.js';
 import { Hud, Menu } from './ui/hud.js';
@@ -50,8 +51,14 @@ async function boot() {
   const boards = buildBoards(world); scene.add(boards.group);
   const towerView = buildTower(world.tower, tex, uniforms); scene.add(towerView.group);
   const sky = new Sky(scene, renderer);
-  const player = new Player(THEME, world); scene.add(player.group);
-  const traffic = new Traffic(scene, world, THEME, tex, Q);
+  // Rigged characters load from the characters/ folder when they are there. ?player=id swaps the player's model for a check.
+  const cast = THEME.characters, pick = new URLSearchParams(location.search).get('player');
+  const [playerPack, homePack, ...streetPacks] = await Promise.all([pick || cast.player, cast.home?.id, ...cast.street].map((id) => loadCharacter(id)));
+  const player = new Player(THEME, world, playerPack); scene.add(player.group);
+  const traffic = new Traffic(scene, world, THEME, tex, Q, streetPacks.filter(Boolean));
+  // Someone at home: she stands in the living room of the flat.
+  const home = cast.home && makePerson(homePack, { skin: 0xb9805a, top: 0xc75b7a, legs: 0xe9e2d0, kurta: true, longHair: true, height: 0.95, shoes: 0xd8d2c6 });
+  if (home) { const T = world.tower, [hx, hz] = T.toWorld(7.4, 5.2); home.root.position.set(hx, T.levelY(7), hz); home.root.rotation.y = T.heading + 2.6; scene.add(home.root); }
   const input = new Input(canvas), audio = new Audio(), hud = new Hud(THEME, world);
   const post = createPost(renderer, scene, camera, Q.smooth);
   const R = rng(Date.now() & 0xffff);
@@ -273,6 +280,7 @@ async function boot() {
     sky.update(state.hour, state.time, state.started ? player : camera.position);
     const focus = state.started ? player : world.tower;
     world.stream(focus.x, focus.z); view.update(focus.x, focus.z); view.setNight(sky.night); boards.update(sky.night);
+    if (home && Math.abs(player.y - home.root.position.y) < 6) home.animate(dt, 0, 'ground');
     towerView.update(dt, sky.night); updateLights(dt);
     if (render) { renderer.info.reset(); post.render(state.time, sky.night, player.vehicle ? clamp(player.vehicle.speed / 45, 0, 1) : 0); }
   }
@@ -282,7 +290,7 @@ async function boot() {
 
   if (TEST) {
     // Hooks for automated checks: the clock only moves when a test steps it.
-    window.__game = { tower: world.tower, view, boards, spots, camera, state, player, traffic, world, sky, settings, renderer, errand, post, menu, input,
+    window.__game = { THREE, tower: world.tower, home, packs: { player: playerPack, home: homePack }, view, boards, spots, camera, state, player, traffic, world, sky, settings, renderer, errand, post, menu, input,
       play: () => { resume(); },
       step: (n = 1, dt = 1 / 60, a = {}, hit = {}) => { for (let i = 0; i < n; i++) { override = { a, hit: i === 0 ? hit : {} }; frame(dt, false); } override = null; },
       render: () => { frame(0, true); return renderer.info.render; },
