@@ -77,6 +77,8 @@ export class RiggedPerson {
 
   /** speed in m/s along the ground. state: 'ground' | 'air' | 'sit' | 'down'. Returns true on the frames a foot lands. */
   animate(dt, speed, state = 'ground') {
+    // Set `far` on a figure a long way off: its skeleton is then worked out one frame in four, which nobody can see from there.
+    if (this.far) { this.wait = (this.wait || 0) + 1; this.owed = (this.owed || 0) + dt; if (this.wait % 4) return false; dt = this.owed; this.owed = 0; }
     let want = state === 'ground' ? (speed < 0.25 ? 'idle' : speed < 3.4 || !this.has('run') ? 'walk' : 'run') : state;
     if (!this.has(want)) want = want === 'run' ? 'walk' : 'idle';
     if (!this.has(want)) want = this.now;
