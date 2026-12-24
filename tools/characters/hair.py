@@ -401,6 +401,6 @@ def build(b):
     tex = strand_texture(h.get("seed", 4), density=h.get("density", 1.0), curl=h.get("curl", 0), tip=h.get("tip", 0.35))
     lin = [float((x / 255) ** 2.2) * 4.2 for x in h["color"]]
     glow = [float(x) for x in h.get("glow", [0.26, 0.17, 0.13])]
-    m = b.mat("hair", tex, factor=(*np.clip(lin, 0, 1), 1), roughness=0.6, alphaMode="MASK", alphaCutoff=0.4, doubleSided=True, extras={"glow": glow})
+    m = b.mat("hair", tex, factor=(*np.clip(lin, 0, 1), 1), roughness=1.0, alphaMode="MASK", alphaCutoff=0.4, doubleSided=True, extras={"glow": glow})
     b.add("hair", m, V, NN, U, tri, i, w, color=np.clip(c, 0, 4))
     b.prims[-1]["strand"] = T

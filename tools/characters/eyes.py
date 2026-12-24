@@ -48,7 +48,7 @@ def build(b):
     r = np.random.default_rng(11)
     tex = iris_texture(r, s.get("eyes", {}).get("color", (30, 17, 11)))
     m = b.mat("eye", tex, roughness=0.45)
-    mc = b.mat("cornea", factor=(1, 1, 1, 0.12), roughness=0.02, alphaMode="BLEND")
+    mc = b.mat("cornea", factor=(0, 0, 0, 0.12), roughness=0.02, alphaMode="BLEND")
     IR = 0.47
     tex = iris_texture(r, s.get("eyes", {}).get("color", (30, 17, 11)), iris=IR * s.get("eyes", {}).get("iris", 1.0))
     m = b.mat("eye", tex, roughness=0.45)
