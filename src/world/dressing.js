@@ -70,10 +70,12 @@ export function buildDressing(world, boards, amount = 1, props = {}) {
   const lists = { bike: [], scooter: [], cart: [], crates: [], tarp: [] }, extra = { 'plastic-chair': [], dustbin: [], 'trash-bag': [], 'cardboard-box': [] };
   const drop = (name, x, z, h, s = 1) => { if (props[name] && clear(x, z, 0.4)) extra[name].push(new THREE.Matrix4().compose(new THREE.Vector3(x, world.map.groundAt(x, z), z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, h, 0)), new THREE.Vector3(s, s, s))); };
   const put = (kind, x, z, h, color, s = 1) => lists[kind].push({ x, z, h, color, s });
-  const clear = (x, z, r) => !world.map.collide(x, z, r, 0.2).length && !world.onRoad(x, z);
+  // Places the story uses stay empty: the map's own list of [x0, z0, x1, z1] boxes, plus the chai stall by the tower.
+  const keep = world.info.clear || [], spots = [[-191.6, -21.9, 5]];
+  const clear = (x, z, r) => !keep.some(([x0, z0, x1, z1]) => x > x0 - 1 && x < x1 + 1 && z > z0 - 1 && z < z1 + 1) && !spots.some(([sx, sz, sr]) => (x - sx) ** 2 + (z - sz) ** 2 < sr * sr) && !world.map.collide(x, z, r, 0.2).length && !world.onRoad(x, z);
   for (const [i, b] of boards.entries()) {
     const tx = b.nz, tz = -b.nx, face = Math.atan2(b.nx, b.nz);                    // along the shopfront, and facing out from it
-    if (!b.post && hash(i, 3) < 0.75) put('tarp', b.x + b.nx * 0.05, b.z + b.nz * 0.05, face, 0x2f6fc0);
+    if (!b.post && hash(i, 3) < 0.75 && !keep.some(([x0, z0, x1, z1]) => b.x > x0 - 2 && b.x < x1 + 2 && b.z > z0 - 2 && b.z < z1 + 2)) put('tarp', b.x + b.nx * 0.05, b.z + b.nz * 0.05, face, 0x2f6fc0);
     // A loose row of two-wheelers nosed in toward the shops, a few metres out from the wall.
     const n = Math.round((4 + hash(i, 1) * 5) * amount), d = 3.6 + hash(i, 2) * 1.2, start = -n * 0.45 + (hash(i, 4) - 0.5) * 6;
     for (let k = 0; k < n; k++) {

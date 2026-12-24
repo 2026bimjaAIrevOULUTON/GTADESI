@@ -71,4 +71,4 @@ Sounds, music, names, signs, interface, vehicles, buildings and most textures in
 
 ## Characters
 
-`characters/sonakshi.js` is a character model made for this game by the project's character work and packed by `tools/pack-character.mjs` (see `characters/README.md`). The sources and licences of its body, hair and clothes are recorded with that work.
+`characters/sonakshi.js` and `characters/hero.js` are character models made for this game by the project's character work and packed by `tools/pack-character.mjs` (see `characters/README.md`). The sources and licences of its body, hair and clothes are recorded with that work.
