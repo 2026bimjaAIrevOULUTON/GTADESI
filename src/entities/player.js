@@ -9,7 +9,7 @@ export class Player {
     this.world = world; this.person = new Person(theme.player); this.group = this.person.root;
     this.x = 0; this.z = 0; this.y = 0; this.vy = 0; this.h = 0; this.speed = 0; this.vx = 0; this.vz = 0; this.grounded = true; this.vehicle = null; this.stepSound = false;
   }
-  place(x, z, h) { this.x = x; this.z = z; this.h = h; this.y = this.world.groundAt(x, z); this.sync(); }
+  place(x, z, h, y) { this.x = x; this.z = z; this.h = h; this.y = y ?? this.world.groundAt(x, z); this.vy = 0; this.speed = 0; this.grounded = true; this.sync(); }
 
   /** moveX/moveY are stick values, camYaw is where the camera looks. */
   step(dt, a, hit, camYaw) {
@@ -25,9 +25,11 @@ export class Player {
     this.x += this.vx * dt; this.z += this.vz * dt;
     if (hit.jump && this.grounded) { this.vy = 4.9; this.grounded = false; }
     this.vy -= 15 * dt; this.y += this.vy * dt;
-    for (const c of this.world.collide(this.x, this.z, R, 1.7, this.y)) { this.x += c.nx * c.depth; this.z += c.nz * c.depth; }
-    const g = this.world.groundAt(this.x, this.z);
-    if (this.y <= g) { this.y += (g - this.y) * (this.vy < -1 ? 1 : damp(18, dt)); if (this.y < g - 0.2) this.y = g; this.vy = 0; this.grounded = true; }
+    for (const c of this.world.collide(this.x, this.z, R, this.y + 1.7, this.y)) { this.x += c.nx * c.depth; this.z += c.nz * c.depth; }
+    const g = this.world.groundAt(this.x, this.z, this.y);
+    // Going down stairs or a moving lift: stay on the surface instead of dropping in little hops.
+    if (this.grounded && this.vy <= 0 && this.y > g && this.y - g < 0.5) { this.y = g; this.vy = 0; }
+    else if (this.y <= g) { this.y += (g - this.y) * (this.vy < -1 ? 1 : damp(18, dt)); if (this.y < g - 0.2 || g - this.y < 0.02) this.y = g; this.vy = 0; this.grounded = true; }
     else if (this.y > g + 0.05) this.grounded = false;
     this.stepSound = this.person.animate(dt, this.speed, this.grounded ? 'ground' : 'air');
     this.sync();
@@ -46,7 +48,7 @@ export class Player {
     // Step out on the driver's side if there is room, otherwise the other side.
     for (const side of [1, -1, 1.7, -1.7]) {
       const d = (v.T.wid / 2 + 0.75) * side, x = v.x + Math.cos(v.h) * d, z = v.z - Math.sin(v.h) * d;
-      if (this.world.collide(x, z, R, 1.7).length) continue;
+      if (this.world.collide(x, z, R, v.y + 1.7, v.y).length) continue;
       scene.add(this.group); this.group.scale.setScalar(this.person.look.height);
       this.vehicle = null; v.driver = null; v.throttle = 0; v.brake = 0; v.steer = 0; v.handbrake = true;
       this.x = x; this.z = z; this.y = this.world.groundAt(x, z); this.h = v.h; this.speed = 0; this.vy = 0; this.sync();

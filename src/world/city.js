@@ -8,7 +8,7 @@ const M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), V = new THREE.Vector
 const mat4 = (x, y, z, ry = 0, sx = 1, sy = sx, sz = sx, rx = 0, rz = 0) => M4.compose(V.set(x, y, z), Q.setFromEuler(E3.set(rx, ry, rz, 'YXZ')), S.set(sx, sy, sz)).clone();
 
 /** Facade material: windows light up at random after dark, and walls pick up large-scale grime. */
-function facadeMaterial(t, uniforms, { rough = 0.85, metal = 0, lit = 0.55, warm = 1, env = 0.4 } = {}) {
+export function facadeMaterial(t, uniforms, { rough = 0.85, metal = 0, lit = 0.55, warm = 1, env = 0.4 } = {}) {
   const m = new THREE.MeshStandardMaterial({ map: t.map, emissiveMap: t.glow, emissive: 0xffffff, vertexColors: true, roughness: rough, metalness: metal, envMapIntensity: env });
   m.onBeforeCompile = (sh) => {
     sh.uniforms.uNight = uniforms.night; sh.uniforms.uLit = { value: lit }; sh.uniforms.uWarm = { value: warm };
@@ -56,8 +56,9 @@ export function buildCity(L, tex, theme, uniforms) {
       kerb.wall(cx, cz + s * BLOCK, 0, s, BLOCK * 2, 0, KERB, { uv: [0, 0, BLOCK * 2, 1] });
       kerb.wall(cx + s * BLOCK, cz, s, 0, BLOCK * 2, 0, KERB, { uv: [0, 0, BLOCK * 2, 1] });
     }
-    (type === 'P' || type === 'T' ? lawn : yard).floor(cx, cz, LOT * 2, LOT * 2, KERB, { tile: type === 'P' || type === 'T' ? 5 : 6, color: type === 'F' ? 0x77777a : type === 'C' ? 0xa08c6c : 0xffffff });
+    (type === 'P' || type === 'T' || type === 'S' ? lawn : yard).floor(cx, cz, LOT * 2, LOT * 2, KERB, { tile: type === 'P' || type === 'T' || type === 'S' ? 5 : 6, color: type === 'F' ? 0x77777a : type === 'C' ? 0xa08c6c : 0xffffff });
     if (type === 'P') { yard.floor(cx, cz, 7, 7, KERB + 0.02, { tile: 3 }); for (const r of [0, 1]) yard.decal(cx, cz, LOT * 2, 2.2, r * Math.PI / 2, KERB + 0.015, { uv: [0, 0, 1, 10], color: 0xcbb99a }); }
+    if (type === 'S' && L.drive) { const d = L.drive; yard.floor(d.x, (d.z0 + d.z1) / 2, d.w, d.z1 - d.z0, KERB + 0.012, { tile: 6, color: 0x8a8a8c }); yard.floor(d.fore.x, d.fore.z, d.fore.w, d.fore.d, KERB + 0.012, { tile: 6, color: 0x8a8a8c }); for (let i = 0; i <= 4; i++) paint.decal(d.x - 13.55 + i * 3.1, d.fore.z + 1, 4.4, 0.1, 0, KERB + 0.02, white); }
     if (type === 'F') for (let i = 0; i <= 9; i++) for (const row of [12, 22]) paint.decal(cx - 23.5 + i * 5, cz + row, 4.6, 0.12, 0, KERB + 0.012, white);
   }
   // Outer pavement beyond the ring road.
@@ -154,6 +155,7 @@ export function buildCity(L, tex, theme, uniforms) {
   // ---------- walls, furniture, metro ----------
   const iron = 0x2b2f33;
   for (const w of L.walls) trim.box(w.x, KERB, w.z, w.sx, w.h, w.sz, { color: 0xc9bfae });
+  for (const g of L.gates) { for (const s of [-1, 1]) { trim.box(g.x + s * (g.half + 0.3), KERB, g.z, 0.7, 3.2, 0.7, { color: 0xb9472f }); trim.box(g.x + s * (g.half + 0.3), KERB + 3.2, g.z, 0.9, 0.2, 0.9, { color: 0xe9e2d0 }); } trim.box(g.x, KERB + 3.6, g.z, g.half * 2 + 1.5, 0.9, 0.3, { color: 0x17324d }, { bottom: true }); trim.box(g.x + g.half - 0.2, KERB + 1.0, g.z + 0.6, 0.12, 0.12, 0.12, { color: 0x333333 }); trim.box(g.x + 0.4, KERB + 2.3, g.z + 0.6, g.half * 1.7, 0.1, 0.1, { color: 0xd9a514 }); }
   for (const p of L.pillars) { trim.box(p.x, 0, p.z, 1.7, 8.2, 1.7, { color: 0xa9a59d }); trim.box(p.x, 8.2, p.z, 2.4, 0.9, 7.4, { color: 0xa9a59d }, { bottom: true }); }
   const mz = roadAt(METRO);
   trim.box(0, 9.1, mz, EDGE * 2 + 60, 0.7, 7.8, { color: 0xb3afa6 }, { bottom: true });

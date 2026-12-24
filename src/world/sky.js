@@ -6,6 +6,8 @@ const SKY_FRAG = `
   uniform vec3 uSun, uMoon, uZenith, uHorizon, uGlow; uniform float uNight, uTime;
   varying vec3 vDir;
   float hash(vec3 p){ p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+  float h2(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+  float noise2(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f); return mix(mix(h2(i), h2(i+vec2(1,0)), f.x), mix(h2(i+vec2(0,1)), h2(i+vec2(1,1)), f.x), f.y); }
   void main(){
     vec3 d = normalize(vDir);
     float up = clamp(d.y, -0.2, 1.0);
@@ -18,6 +20,12 @@ const SKY_FRAG = `
     vec3 g = floor(d * 190.0); float s = hash(g);
     float tw = 0.7 + 0.3 * sin(uTime * 2.0 + s * 90.0);
     col += vec3(0.9, 0.95, 1.0) * step(0.9972, s) * tw * uNight * smoothstep(0.08, 0.5, d.y) * 1.3;
+    // Drifting cloud layer: lit by the sun by day, faint grey at night.
+    vec2 cp = d.xz / (max(d.y, 0.0) + 0.18) * 0.9 + uTime * 0.004;
+    float cl = noise2(cp) * 0.55 + noise2(cp * 2.3 + 4.0) * 0.3 + noise2(cp * 5.1) * 0.15;
+    float cover = smoothstep(0.52, 0.78, cl) * smoothstep(0.03, 0.3, d.y) * 0.85;
+    vec3 cloudCol = mix(uHorizon * 1.15 + uGlow * 0.25 * (0.4 + 0.6 * pow(sd, 3.0)), vec3(1.0), 0.35 * (1.0 - uNight)) * mix(1.0, 0.16, uNight);
+    col = mix(col, cloudCol, cover);
     // City glow hugging the horizon at night.
     col += vec3(0.16, 0.085, 0.05) * uNight * pow(1.0 - clamp(abs(d.y), 0.0, 1.0), 5.0);
     col = mix(col, uHorizon * 0.55, smoothstep(0.0, -0.25, d.y));

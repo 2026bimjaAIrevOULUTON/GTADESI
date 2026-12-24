@@ -28,9 +28,10 @@ export class Hud {
     const g = c.getContext('2d'), P = (v) => (v + EDGE + 6) * S;
     g.fillStyle = '#1b2026'; g.fillRect(0, 0, size, size);
     g.fillStyle = '#39424c'; for (let i = 0; i <= N; i++) { g.fillRect(P(roadAt(i) - ROAD), 0, ROAD * 2 * S, size); g.fillRect(0, P(roadAt(i) - ROAD), size, ROAD * 2 * S); }
-    const tint = { T: '#2b3138', O: '#28323d', M: '#33302b', P: '#234a2f', F: '#2c2c30', C: '#3a3327' };
+    const tint = { S: '#27402c', T: '#2b3138', O: '#28323d', M: '#33302b', P: '#234a2f', F: '#2c2c30', C: '#3a3327' };
     for (const b of L.blocks) { g.fillStyle = tint[b.type]; g.fillRect(P(b.cx - BLOCK), P(b.cz - BLOCK), BLOCK * 2 * S, BLOCK * 2 * S); }
     for (const b of L.buildings) { g.fillStyle = b.style === 'glass' ? '#55687a' : b.style === 'resi' ? '#6a6f76' : '#7a6f60'; g.fillRect(P(b.x - b.w / 2), P(b.z - b.d / 2), b.w * S, b.d * S); }
+    for (const b of L.footprints) { g.fillStyle = '#c9a56a'; g.fillRect(P(b.x - b.w / 2), P(b.z - b.d / 2), b.w * S, b.d * S); }
     g.strokeStyle = '#19a39a'; g.lineWidth = 3; g.setLineDash([10, 6]); g.beginPath(); g.moveTo(0, P(roadAt(METRO))); g.lineTo(size, P(roadAt(METRO))); g.stroke();
     return { c, S, P };
   }
