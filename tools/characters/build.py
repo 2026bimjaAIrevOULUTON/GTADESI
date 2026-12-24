@@ -157,20 +157,110 @@ class Builder:
         b, B = mh.base(), self.B
         dark = self.mat("mouth_inner", factor=(0.07, 0.014, 0.014, 1), roughness=1.0)
         self.plain("mouth", dark, inner)
-        teeth = self.mat("teeth", factor=(0.78, 0.73, 0.64, 1), roughness=0.25)
+        teeth = self.mat("teeth", factor=(0.60, 0.56, 0.48, 1), roughness=0.3)
+        gum = self.mat("gum", factor=(0.50, 0.17, 0.17, 1), roughness=0.4)
         for g in ("helper-upper-teeth", "helper-lower-teeth"):
-            fi = np.nonzero(b.faces(g))[0]  # kept a little inside the lips so the corners never show through
-            u, V = np.unique(b.f[fi]), B.v
-            B.v = V.copy()
-            B.v[u] = V[u] * [0.92, 1, 1] - [0, 0.0025 if "upper" in g else 0.001, 0.005]
-            self.plain(g[7:], teeth, fi)
-            B.v = V
+            up = "upper" in g
+            u = np.unique(b.f[np.nonzero(b.faces(g))[0]])
+            # the base mesh only has a block here; real teeth are built along its arch, a little inside the lips
+            P = B.v[u] * [0.92, 1, 1] - [0, 0.0050 if up else 0.0040, 0.005]
+            V, N, T, C_, G = self.teeth_arch(P, up)
+            from scipy.spatial import cKDTree
+            k = cKDTree(P).query(V)[1]
+            i, w = top4(B.W[u][k])
+            mor = {m: d[u][k] for m, d in B.morphs.items()}
+            tooth = ~G[T[:, 0]]
+            for nm, mat_, sel in ((g[7:], teeth, tooth), (g[7:].replace("teeth", "gum"), gum, ~tooth)):
+                used = np.unique(T[sel])
+                re = np.full(len(V), -1)
+                re[used] = np.arange(len(used))
+                self.add(nm, mat_, V[used], N[used], np.zeros((len(used), 2)), re[T[sel]], i[used], w[used], {m: d[used] for m, d in mor.items()}, color=C_[used])
         fi = np.nonzero(b.faces("helper-tongue"))[0]
         u, V = np.unique(b.f[fi]), B.v
         B.v = V.copy()
-        B.v[u] = V[u] - [0, 0.005, 0.009]
+        B.v[u] = V[u] - [0, 0.008, 0.012]
         self.plain("tongue", self.mat("tongue", factor=(0.42, 0.13, 0.13, 1), roughness=0.42), np.nonzero(b.faces("helper-tongue"))[0])
         B.v = V
+
+    def teeth_arch(self, P, upper):
+        """Fourteen separate teeth and a gum ridge along the arch of the base mesh's tooth block."""
+        zf, zb, half = P[:, 2].max(), P[:, 2].min(), np.abs(P[:, 0]).max()
+        tip = P[:, 1].min() if upper else P[:, 1].max()
+        widths = np.array([8.5, 6.5, 7.5, 7.0, 7.0, 10.0, 10.0] if upper else [5.3, 5.9, 6.8, 7.0, 7.0, 10.5, 10.0]) / 1000
+        heights = np.array([10.0, 8.6, 10.0, 8.0, 7.5, 6.8, 6.4] if upper else [8.6, 8.6, 9.6, 8.0, 7.5, 6.8, 6.4]) / 1000
+        thick = np.array([3.2, 3.0, 4.0, 4.6, 4.8, 5.2, 5.2]) / 1000
+        xs = np.linspace(0, half, 400)
+        zs = zf - (zf - zb) * (xs / half) ** 2
+        arc = np.concatenate([[0], np.cumsum(np.hypot(np.diff(xs), np.diff(zs)))])
+        widths = widths * min(1.08, arc[-1] / widths.sum())
+        sgn = -1.0 if upper else 1.0  # direction from tip to gum is up for upper teeth, down for lower
+        rng = np.random.default_rng(3)
+        V, N, T, Cc, G = [], [], [], [], []
+        nu, nv = 10, 6
+        for side in (1, -1):
+            s0 = 0.0
+            for wd, ht, th in zip(widths, heights, thick):
+                sc = s0 + wd / 2
+                s0 += wd
+                x = np.interp(sc, arc, xs)
+                z = zf - (zf - zb) * (x / half) ** 2
+                dz = -2 * (zf - zb) * x / half ** 2
+                tan = np.array([1.0, 0, dz]) / np.hypot(1, dz)
+                out = np.array([-tan[2], 0, tan[0]])  # outward, towards the lips
+                c = np.array([side * x, tip, z]) - out * [side, 1, 1] * th * 0.5
+                tan, out = tan * [side, 1, 1], out * [side, 1, 1]
+                base = len(V)
+                shade = rng.uniform(0.92, 1.0) * (1 - 0.55 * (x / half) ** 1.3)  # the mouth is darker towards the back
+                for j in range(nv):
+                    v = j / (nv - 1)  # 0 at the biting edge, 1 at the gum
+                    r = 0.72 + 0.28 * np.sin(np.clip(v * 1.6 + 0.25, 0, 1) * np.pi / 2)  # edges round over at the tip
+                    y = tip - sgn * 0 + (-sgn) * 0
+                    yy = tip + (1 if upper else -1) * ht * (v ** 0.8) 
+                    for i in range(nu):
+                        a = 2 * np.pi * i / nu
+                        ca, sa = np.cos(a), np.sin(a)
+                        px = np.sign(ca) * abs(ca) ** 0.6 * wd * 0.49 * r
+                        pz = np.sign(sa) * abs(sa) ** 0.7 * th * 0.5 * (0.6 + 0.4 * v if j == 0 else 1) * (0.75 + 0.25 * v)
+                        V.append(c + tan * px + out * pz + [0, yy - tip, 0])
+                        nn = tan * ca / (wd * 0.5) + out * sa / (th * 0.5)
+                        nn = nn / np.linalg.norm(nn) + [0, (-0.5 if upper else 0.5) * (1 - v), 0]
+                        N.append(nn / np.linalg.norm(nn))
+                        Cc.append([shade * (0.9 + 0.1 * (1 - v)), shade * (0.88 + 0.1 * (1 - v)), shade * (0.82 + 0.14 * (1 - v))])
+                        G.append(False)
+                for j in range(nv - 1):
+                    for i in range(nu):
+                        p, q = base + j * nu + i, base + j * nu + (i + 1) % nu
+                        T += [[p, q, q + nu], [p, q + nu, p + nu]]
+                cap = len(V)  # biting edge
+                V.append(c + [0, 0, 0])
+                N.append(np.array([0, -1.0 if upper else 1.0, 0]))
+                Cc.append([shade] * 3)
+                G.append(False)
+                T += [[cap, base + (i + 1) % nu, base + i] for i in range(nu)]
+        # gum ridge: a soft band over the roots, outside and inside
+        gy0, gy1 = tip + (1 if upper else -1) * 0.0072, tip + (1 if upper else -1) * 0.022
+        ss = np.linspace(-arc[-1], arc[-1], 41)
+        base = len(V)
+        for sv in ss:
+            x = np.interp(abs(sv), arc, xs)
+            z = zf - (zf - zb) * (x / half) ** 2
+            dz = -2 * (zf - zb) * x / half ** 2
+            out = np.array([-dz, 0, 1.0]) / np.hypot(1, dz) * [np.sign(sv) if sv else 1, 1, 1]
+            p = np.array([np.sign(sv) * x, 0, z])
+            for yv, off in ((gy0, 0.0012), ((gy0 + gy1) / 2, 0.0022), (gy1, 0.0008)):
+                V.append(p + out * off + [0, yv, 0])
+                N.append(out)
+                Cc.append([1, 1, 1])
+                G.append(True)
+        for i in range(len(ss) - 1):
+            for j in range(2):
+                p = base + i * 3 + j
+                T += [[p, p + 3, p + 4], [p, p + 4, p + 1]]
+        V, N, T = np.array(V), np.array(N), np.array(T)
+        fn = np.cross(V[T[:, 1]] - V[T[:, 0]], V[T[:, 2]] - V[T[:, 0]])
+        flip = (fn * N[T].mean(1)).sum(1) < 0
+        T[flip] = T[flip][:, ::-1]
+        return V, N, T, np.array(Cc), np.array(G)
 
     def lashes(self):
         b = mh.base()
