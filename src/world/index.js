@@ -3,6 +3,7 @@ import { World as MapWorld } from '../../world/loader.js';
 import { createTower, HOME, HALF_W, HALF_D } from './tower.js';
 import { RoadNet } from './roads.js';
 import { SITE } from './site.js';
+import { UNDER } from './places.js';
 
 /** Cuts a convex-enough polygon [x0,z0,x1,z1,…] with a half-plane, keeping where keep(x,z) >= 0. */
 function clip(pts, keep) {
@@ -48,11 +49,15 @@ export async function createWorld(theme, { base = 'world/data/', radius = 1000, 
       for (const [q, a] of map._cells) { const f = a.filter((v) => v !== b); if (f.length !== a.length) { if (f.length) map._cells.set(q, f); else map._cells.delete(q); } }
     }
   });
+  // Places the story adds: stalls stand on the map, interiors lie far below it (see places.js).
+  const stalls = [], interiors = [];
+  const interiorAt = (x, z, y) => (y < UNDER ? interiors.find((p) => p.contains(x, z, 1)) || null : null);
+
   // Trees and lamp posts the map scatters must stay out of the tower too: it asks collide() with no height.
   const mapCollide = map.collide.bind(map);
   map.collide = (x, z, r, y = null) => {
     const hits = mapCollide(x, z, r, y);
-    if (y === null && tower.contains(x, z, r + 0.5)) hits.push({ nx: 0, nz: 1, depth: r, building: null });
+    if (y === null && (tower.contains(x, z, r + 0.5) || stalls.some((p) => p.contains(x, z, r + 0.5)))) hits.push({ nx: 0, nz: 1, depth: r, building: null });
     return hits;
   };
   const roads = new RoadNet(map);
@@ -74,32 +79,42 @@ export async function createWorld(theme, { base = 'world/data/', radius = 1000, 
 
   const world = {
     map, tower, roads, info, credit: index.attribution, spawn: { ...tower.spawn, car },
+    /** Adds a Place. Do this before the map is drawn, so trees and lamps keep clear of stalls. */
+    addPlace(p) { (p.indoor ? interiors : stalls).push(p); return p; },
+    /** The interior at this point and feet height, or null out on the map and in the tower. */
+    interiorAt,
     /** Moves the lift. */
     update(dt) { tower.update(dt); },
     /** Call every frame: loads the map round x,z as the player moves. Returns how many tiles are still to come. */
     stream(x, z) { return map.update(x, z, 1); },
     /** Height of the surface to stand on. Pass feet height y to get floors, stairs and the lift inside the tower. */
     groundAt(x, z, y) {
+      if (y < UNDER) { const p = interiorAt(x, z, y); if (p) return p.y; }
       if (y !== undefined && tower.contains(x, z, 0.3)) { const g = tower.groundAt(x, z, y); if (g !== null) return g; }
       return map.groundAt(x, z);
     },
     /** Every solid thing a circle touches between feet and top heights. */
     collide(x, z, r, top = 1.4, feet = 0) {
       hits.length = 0;
+      if (feet < UNDER) { const p = interiorAt(x, z, feet); return p ? p.collide(x, z, r, top, feet, hits) : hits; }
+      for (const p of stalls) if (p.contains(x, z, r + 1)) p.collide(x, z, r, top, feet, hits);
       for (const c of mapCollide(x, z, r, feet + 0.3)) hits.push(c);
       if (tower.contains(x, z, r + 1)) tower.collide(x, z, r, top, feet, hits);
       return hits;
     },
     raycast(o, d, max) {
+      if (o.y < UNDER) { const p = interiorAt(o.x, o.z, o.y); return p ? p.raycast(o, d, max) : max; }
       let best = map.raycast(o, d, max) ?? max;
       if (tower.contains(o.x, o.z, max + 1)) best = Math.min(best, tower.raycast(o, d, max));
+      for (const p of stalls) if (p.contains(o.x, o.z, max + 1)) best = Math.min(best, p.raycast(o, d, max));
       return best;
     },
     /** True on a road surface (not a footpath). */
     onRoad(x, z) { const n = map.nearestRoad(x, z, 12, 10); return !!n && n.distance < n.width / 2; },
     /** True when a point at feet height y is indoors. */
-    indoors(x, z, y) { if (!tower.contains(x, z, 0)) return false; const lz = tower.toLocal(x, z)[1]; return lz < tower.halfD && tower.groundAt(x, z, y) !== null; },
+    indoors(x, z, y) { if (y < UNDER) return true; if (!tower.contains(x, z, 0)) return false; const lz = tower.toLocal(x, z)[1]; return lz < tower.halfD && tower.groundAt(x, z, y) !== null; },
     placeName(x, z, y) {
+      const inside = interiorAt(x, z, y); if (inside) return inside.name;
       if (tower.contains(x, z, 0.2) && tower.groundAt(x, z, y) !== null && (y > 1 || tower.toLocal(x, z)[1] < tower.halfD)) {
         const k = tower.levelOf(y), [lx, lz] = tower.toLocal(x, z);
         if (k === HOME && lx > 3 && lz > 0.9) return lz > tower.halfD ? 'Home · Balcony' : 'Home';

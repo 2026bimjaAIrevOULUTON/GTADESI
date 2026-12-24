@@ -107,7 +107,7 @@ export class Menu {
       ['Back', '', () => this.show(this.from)],
     ];
     if (this.page === 'controls') return [['Back', '', () => this.show(this.from)]];
-    if (this.page === 'pause') return [['Resume', '', () => this.on.resume()], ['Settings', '', () => this.show('settings')], ['Controls', '', () => this.show('controls')], ['Back to start point', '', () => this.on.reset()]];
+    if (this.page === 'pause') return [['Resume', '', () => this.on.resume()], ['Settings', '', () => this.show('settings')], ['Controls', '', () => this.show('controls')], ...(this.on.story ? [[...this.on.storyItem(), () => this.on.story()]] : []), ['Back to start point', '', () => this.on.reset()]];
     return [['Play', '', () => this.on.play()], ['Settings', '', () => this.show('settings')], ['Controls', '', () => this.show('controls')]];
   }
   show(page) {
@@ -125,7 +125,7 @@ export class Menu {
       <tr><td>Handbrake</td><td>✕</td><td>Space</td></tr><tr><td>Horn</td><td>○</td><td>H</td></tr>
       <tr><td>Radio</td><td>R1</td><td>R</td></tr><tr><td>Look behind</td><td>Press right stick</td><td>B</td></tr>
       <tr><td>Camera distance</td><td>Create</td><td>C</td></tr><tr><td>Skip time ahead</td><td>D-pad up</td><td>T</td></tr>
-      <tr><td>Change the look</td><td>D-pad right</td><td>V</td></tr><tr><td>Pause</td><td>Options</td><td>Esc</td></tr></table></div>`;
+      <tr><td>Change the look</td><td>D-pad right</td><td>V</td></tr><tr><td>Talk, choose a reply</td><td>△, then D-pad and ✕</td><td>F, then W S and Enter, or 1 to 4</td></tr><tr><td>Pause</td><td>Options</td><td>Esc</td></tr></table></div>`;
     this.rootEl.innerHTML = `<div class="panel">
       ${title ? `<div class="native">${t.titleNative}</div><h1>${t.title}</h1><p class="tag">${t.tagline}</p>` : `<h2>${{ pause: 'Paused', settings: 'Settings', controls: 'Controls' }[this.page]}</h2>`}
       ${this.page === 'controls' ? controls : ''}

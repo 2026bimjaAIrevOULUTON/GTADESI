@@ -28,6 +28,7 @@ export class Input {
     addEventListener('mousemove', (e) => {
       if (document.pointerLockElement === canvas) { this.mouseDX += e.movementX; this.mouseDY += e.movementY; }
     });
+    addEventListener('mousedown', (e) => { if (e.button === 0) this.clicked = true; });
     addEventListener('gamepadconnected', (e) => { this.padIndex = e.gamepad.index; this.onPad(true, e.gamepad.id); this.rumble(0.5, 0.9, 220); });
     addEventListener('gamepaddisconnected', (e) => { if (e.gamepad.index === this.padIndex) { this.padIndex = -1; this.pad = null; this.setDevice(false); this.onPad(false, e.gamepad.id); } });
   }
@@ -88,6 +89,8 @@ export class Input {
     h.right = kp('ArrowRight') || kp('KeyD') || pp(B.right);
     h.ok = kp('Enter') || kp('Space') || pp(B.cross);
     h.back = kp('Escape') || kp('Backspace') || pp(B.circle);
+    h.number = 0; for (let n = 1; n <= 4; n++) if (kp('Digit' + n) || kp('Numpad' + n)) h.number = n;
+    h.click = !!this.clicked; this.clicked = false;
     h.any = this.pressedKeys.size > 0 || this.padButtons.some((v, i) => v > 0.5 && !((this.padPrev[i] || 0) > 0.5));
     this.stickUp = ax(1) < -0.6; this.stickDown = ax(1) > 0.6;
     this.pressedKeys.clear();

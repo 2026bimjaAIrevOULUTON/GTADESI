@@ -26,6 +26,7 @@ Pair the DualSense or DualShock 4 with your computer the usual way (Bluetooth or
 | Handbrake | ✕ | Space |
 | Horn | ○ | H |
 | Radio | R1 | R |
+| Talk, then choose a reply | △, then D-pad and ✕ | F, then W S and Enter, or 1 to 4 |
 | Look behind | Press right stick | B |
 | Camera distance | Create | C |
 | Skip time ahead | D-pad up | T |
@@ -40,13 +41,16 @@ Pair the DualSense or DualShock 4 with your computer the usual way (Bluetooth or
 - Five vehicles to drive: hatchback, sedan, SUV, auto and city bus, with handbrake slides, collisions and controller vibration.
 - Traffic that keeps left on the real roads, gives way at junctions, queues and honks, plus people walking the road edges and footpaths, and parked cars to take.
 - A full day and night cycle with shadows, lit windows and signs, street lamps, headlights, haze and three picture looks.
+- A story mission, "Laal Bahi" (The Red Ledger). Meet Ravi at the chai stall outside Gate 3, find out which flowers Manjari likes, win her over with honest and funny answers, then use her key to take the ledger from Club Jhilmil past its guards. Wrong flowers and cringe lines get you thrown out to try again. Two endings. Switch it off or replay it from the pause menu.
 - A delivery run to give you something to do: follow the beam, pick up the parcel, deliver it, get paid.
 - Sound made in the browser: engine, tyres, horns, footsteps, city hum and two radio stations of original generated music.
 - Settings and progress saved in the browser.
 
 The open map has no tower letters or gate numbers. The walk-in tower stands on a placeholder plot (the west end of the block nearest Gate 3) until the real one is confirmed: move it in `src/world/site.js`. Gate numbers are in `tools/world/sector76.py`.
 
-Not in yet: accounts, online and local co-op, story missions, shop interiors, traffic signals. Those come next.
+The people in the mission are clothed stand-ins until the modelled characters arrive.
+
+Not in yet: accounts, online and local co-op, more missions, traffic signals. Those come next.
 
 Map data © OpenStreetMap contributors, Overture Maps Foundation (ODbL 1.0). See `world/ATTRIBUTION.md`.
 
@@ -58,6 +62,7 @@ npm run build        # bundles src/ into the single index.html
 npm run dev          # http://localhost:5173, rebuilds on reload
 npm test             # unit tests for the map, roads, tower and collisions
 npm run test:browser # plays the built game in headless Chromium
+npm run test:mission # plays the story mission to both endings
 ```
 
 `index.html` is a build product that is committed on purpose, so the ZIP download works by double-click. Edit files in `src/`, then run `npm run build` and commit both.
@@ -71,6 +76,10 @@ npm run test:browser # plays the built game in headless Chromium
 | `src/world/index.js` | The single object gameplay talks to (`groundAt`, `collide`, `raycast`, `placeName`): the real map plus the walk-in tower. |
 | `src/world/tower.js`, `towerview.js` | The walk-in tower: floors, stairs, lift, flat and furniture as plain boxes, then the code that draws them. Position and heading are parameters, so it can be placed on a real footprint. |
 | `src/world/boards.js`, `textures.js`, `sky.js` | Shop boards, the tower's textures and the sky. Geometry is kept very light and merged; detail comes from textures painted at start-up. |
+| `src/missions/laalbahi.story.js` | Every line, choice, flower and price in the mission, as plain data. Edit the dialogue here. |
+| `src/missions/` | The mission's steps, guards, conversation runner and the places it adds. |
+| `src/entities/cast.js` | The speaking cast. Swap a stand-in for a modelled character in `createCast`. |
+| `src/world/places.js` | Stalls on the street and walk-in interiors, which sit below the map. |
 | `src/entities/` | Vehicle physics and models, the player, traffic and pedestrians. |
 | `src/core/` | Input (keyboard, mouse, controller), sound, collisions, final picture effects. |
 | `src/ui/hud.js` | On-screen display and menus. |

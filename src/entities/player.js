@@ -1,12 +1,12 @@
 import * as THREE from 'three';
-import { Person } from './person.js';
+import { CastMember } from './cast.js';
 import { damp, lerpAngle, clamp } from '../core/math.js';
 
 const R = 0.32;
 
 export class Player {
   constructor(theme, world) {
-    this.world = world; this.person = new Person(theme.player); this.group = this.person.root;
+    this.world = world; this.person = new CastMember(theme.player); this.group = this.person.root;
     this.x = 0; this.z = 0; this.y = 0; this.vy = 0; this.h = 0; this.speed = 0; this.vx = 0; this.vz = 0; this.grounded = true; this.vehicle = null; this.stepSound = false;
   }
   place(x, z, h, y) { this.x = x; this.z = z; this.h = h; this.y = y ?? this.world.groundAt(x, z); this.vy = 0; this.speed = 0; this.grounded = true; this.sync(); }
