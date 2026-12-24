@@ -6,7 +6,7 @@ The name, story, characters and look are placeholders. They all live in `src/the
 
 ## Play
 
-1. Download this repository as a ZIP and unzip it. Keep `index.html` and the `world`, `textures` and `characters` folders together: the map lives in `world/data`, photo textures in `textures`, and character models in `characters`.
+1. Download this repository as a ZIP and unzip it. Keep `index.html` and the `world`, `textures`, `props` and `characters` folders together: the map lives in `world/data`, photo textures in `textures`, and character models in `characters`.
 2. Double-click `index.html`.
 
 That is all. There is nothing to install and no internet connection is needed. Use a current version of Chrome or Edge for the best controller support. Firefox and Safari also work.

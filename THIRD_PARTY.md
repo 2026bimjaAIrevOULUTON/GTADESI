@@ -51,6 +51,13 @@ Sounds, music, names, signs, interface, vehicles, buildings and most textures in
 | grass-patchy | Ground037 | ambientCG (Lennart Demes) | ambientCG | https://ambientcg.com/a/Ground037 | CC0 1.0 |
 | dirt | Dirt | Charlotte Baglioni | Poly Haven | https://polyhaven.com/a/dirt | CC0 1.0 |
 
+## Prop models
+
+`props/` holds furniture, plant and street models packed by `tools/pack-props.mjs`. All are CC0 1.0 (public domain), reduced in size but otherwise unchanged. The game runs without the folder, on plain shapes.
+
+| Model | Asset | Author | Source | Page | Licence |
+|---|---|---|---|---|---|
+
 ## Characters
 
 `characters/sonakshi.js` is a character model made for this game by the project's character work and packed by `tools/pack-character.mjs` (see `characters/README.md`). The sources and licences of its body, hair and clothes are recorded with that work.
