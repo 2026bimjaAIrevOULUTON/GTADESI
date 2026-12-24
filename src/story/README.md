@@ -51,4 +51,5 @@ Ideas may start from the news, but only from the kind of event and the mood:
 
 - No real person, victim, suspect, case, venue, club or brand, and no article text.
 - Never tie a real place to drugs or crime.
-- A beat goes online only after the project's owner has approved it.
+- A beat goes online only after the project's owner has approved it: add it to `list` in `story/beats.json`, and their merge to main publishes it.
+- Show beat text as plain text (`textContent`), never as HTML.

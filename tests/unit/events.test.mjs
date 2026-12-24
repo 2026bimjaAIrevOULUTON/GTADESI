@@ -50,5 +50,5 @@ test('an online beat is cleaned, dated, and can replace a built-in one', () => {
   assert.ok(!got.some((b) => b.id === 'old'));
   assert.equal(got.find((b) => b.id === 'xmas-board').text, 'NAYA');
   const base = { id: 'x', kind: 'radio', from: '2026-12-25', to: '2026-12-25', who: 'ravi', text: 'ok' };
-  for (const bad of [{ kind: 'code' }, { kind: 'constructor' }, { who: 'somebody' }, { text: 'x'.repeat(241) }, { from: '12-25' }, { to: '2026-12-01' }]) assert.equal(readBeat({ ...base, ...bad }), null, JSON.stringify(bad));
+  for (const bad of [{ kind: 'code' }, { kind: 'constructor' }, { who: 'somebody' }, { text: 'x'.repeat(241) }, { text: '<img src=x onerror=alert(1)>' }, { from: '12-25' }, { to: '2026-12-01' }]) assert.equal(readBeat({ ...base, ...bad }), null, JSON.stringify(bad));
 });

@@ -5,7 +5,8 @@ import { CAST } from './cast.js';
 import { EVENTS } from './events.js';
 
 const people = new Set(CAST.map((c) => c.id));
-const text = (max) => (v) => typeof v === 'string' && v.trim().length > 0 && v.length <= max;
+// Plain text only. Whoever shows a beat must still use textContent, never innerHTML.
+const text = (max) => (v) => typeof v === 'string' && v.trim().length > 0 && v.length <= max && !/[<>]/.test(v);
 
 /** What a beat may do. Anything else in a file is ignored. */
 export const KINDS = {
