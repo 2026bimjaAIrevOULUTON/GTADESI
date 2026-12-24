@@ -34,3 +34,5 @@ warnings.log
 .world-cache/
 node_modules/
 __pycache__/
+# Node
+node_modules/

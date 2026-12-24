@@ -1,0 +1,20 @@
+{
+  "name": "gtadesi",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "license": "GPL-3.0-only",
+  "description": "Original open-world city game prototype for the browser",
+  "scripts": {
+    "build": "node tools/build.mjs",
+    "dev": "node tools/build.mjs --serve",
+    "test": "node --test tests/unit/*.test.mjs",
+    "test:browser": "node tests/browser/smoke.mjs"
+  },
+  "devDependencies": {
+    "@fontsource/hind": "5.3.1",
+    "@fontsource/khand": "5.3.1",
+    "esbuild": "0.28.2",
+    "three": "0.188.0"
+  }
+}
