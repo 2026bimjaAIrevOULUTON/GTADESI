@@ -8,6 +8,7 @@ import { createWorld } from './world/index.js';
 import { makeTextures } from './world/textures.js';
 import { buildBoards } from './world/boards.js';
 import { WorldView } from '../world/view.js';
+import { createAir } from './fx/air.js';
 import { Sky } from './world/sky.js';
 import { buildTower } from './world/towerview.js';
 import { Player } from './entities/player.js';
@@ -54,6 +55,7 @@ async function boot() {
   const view = new WorldView(THREE, world.map, scene, { near: Q.near });
   while (view.update(world.spawn.x, world.spawn.z) > 0) { /* build everything round the start before the first frame */ }
   const boards = buildBoards(world); scene.add(boards.group);
+  const air = createAir(scene, { halos: Q.detail ? 40 : 0, motes: [0, 160, 260][Q.detail] });
   const towerView = buildTower(world.tower, tex, uniforms, Q.detail); scene.add(towerView.group);
   const sky = new Sky(scene, renderer);
   // Rigged characters load from the characters/ folder when they are there. ?player=id swaps the player's model for a check.
@@ -71,7 +73,7 @@ async function boot() {
   // A few real lights that hop to whichever street lamps are nearest, plus the player's headlights.
   const lampLights = Array.from({ length: Q.lamps }, () => { const l = new THREE.PointLight(0xffb469, 0, 26, 1.5); scene.add(l); return l; });
   const LAMP = new THREE.Color(0xffb469), ROOM = new THREE.Color(0xffe6c4);
-  const roomLights = world.tower.lights.map((l) => { const [wx, wz] = world.tower.toWorld(l.x, l.z); return new THREE.Vector3(wx, l.y, wz); });
+  const roomLights = world.tower.lights.map((l) => { const [wx, wz] = world.tower.toWorld(l.x, l.z); return new THREE.Vector3(wx, l.y - 0.5, wz); });
   const headlight = new THREE.SpotLight(0xfff1d6, 0, 70, 0.55, 0.7, 1.2); scene.add(headlight, headlight.target);
 
   // ---------- state ----------
@@ -234,9 +236,9 @@ async function boot() {
       // Indoors the same few lights become ceiling lights; outdoors they sit on the nearest street lamps.
       if (world.indoors(player.x, player.z, player.y)) {
         const near = roomLights.map((p) => [(p.x - player.x) ** 2 + (p.z - player.z) ** 2 + ((p.y - player.y - 2.5) * 3) ** 2, p]).sort((p, q) => p[0] - q[0]);
-        lampLights.forEach((l, i) => { l.position.copy(near[i][1]); l.color.copy(ROOM); l.distance = 11; l.intensity = 5.5; });
+        lampLights.forEach((l, i) => { l.position.copy(near[i][1]); l.color.copy(ROOM); l.distance = 11; l.intensity = 4.2; });
       } else {
-        const near = lampsNear(f.x, f.z);
+        const near = lampsNear(f.x, f.z); air.setLamps(near.map((p) => p[1]));
         lampLights.forEach((l, i) => { if (near[i]) l.position.copy(near[i][1]); l.color.copy(LAMP); l.distance = 26; l.intensity = i < n && near[i] ? night * 34 : 0; });
       }
     }
@@ -286,7 +288,7 @@ async function boot() {
     const focus = state.started ? player : world.tower;
     world.stream(focus.x, focus.z); view.update(focus.x, focus.z); view.setNight(sky.night); boards.update(sky.night);
     if (home && Math.abs(player.y - home.root.position.y) < 6) home.animate(dt, 0, 'ground');
-    towerView.update(dt, sky.night); updateLights(dt);
+    towerView.update(dt, sky.night); updateLights(dt); air.update(state.time, sky.night, camera, state.started && world.indoors(player.x, player.z, player.y));
     if (render) { renderer.info.reset(); post.render(state.time, sky.night, player.vehicle ? clamp(player.vehicle.speed / 45, 0, 1) : 0); }
   }
 

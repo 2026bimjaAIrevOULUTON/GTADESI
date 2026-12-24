@@ -44,7 +44,7 @@ export class Hud {
     }
     g.setLineDash([]);
     for (const t of tiles) for (const b of t.buildings) {
-      g.fillStyle = b.kind === 8 ? '#59544a' : b.shop || b.kind === 3 ? '#8a7350' : b.kind === 1 ? '#6f757c' : b.kind === 2 ? '#55687a' : '#665f56';
+      g.fillStyle = b.kind === 8 ? '#59544a' : b.shop || b.kind === 3 ? '#8a7350' : b.kind === 1 || b.kind === 9 ? '#6f757c' : b.kind === 2 ? '#55687a' : '#665f56';
       g.beginPath(); for (let i = 0; i < b.pts.length; i += 2) g[i ? 'lineTo' : 'moveTo'](X(b.pts[i]), Z(b.pts[i + 1])); g.closePath(); g.fill();
     }
     const T = W.tower, hw = T.halfW, hd = T.halfD; g.fillStyle = '#e0b56c'; g.beginPath();
