@@ -35,6 +35,7 @@ export class CastMember extends Person {
   }
 
   buildHead(L) {
+    const female = !!(L.sari || L.glam);
     const neck = this.neck; for (const o of [...neck.children].slice(1)) neck.remove(o);      // keep the neck, replace the plain head
     const head = (this.headRoot = new THREE.Group()); head.position.set(0, 0.15, 0.01); neck.add(head);
     const skin = std(L.skin, 0.55), hair = std(L.hair ?? 0x14100e, 0.42), dark = std(0x1a100c, 0.5), white = std(0xf4efe8, 0.25), lip = std(L.lips ?? new THREE.Color(L.skin).multiplyScalar(0.72).getHex(), L.lips ? 0.3 : 0.6);
@@ -42,7 +43,7 @@ export class CastMember extends Person {
     // Skull: a sphere drawn in at the jaw and temples.
     const g = new THREE.SphereGeometry(0.115, 32, 24), p = g.attributes.position;
     for (let i = 0; i < p.count; i++) {
-      let x = p.getX(i), y = p.getY(i), z = p.getZ(i); const d = clamp(-y / 0.115, 0, 1), f = L.sari ? 0.42 : 0.28;
+      let x = p.getX(i), y = p.getY(i), z = p.getZ(i); const d = clamp(-y / 0.115, 0, 1), f = female ? 0.42 : 0.28;
       x *= 0.88 * (1 - d * d * f); y *= 1.16; if (z > 0) z = z * (1 - d * 0.12) + d * 0.006; p.setXYZ(i, x, y, z * 0.98);
     }
     g.computeVertexNormals(); add(g, skin, 0, 0, 0).castShadow = true;
@@ -51,19 +52,19 @@ export class CastMember extends Person {
     this.eyes = []; this.lids = []; this.brows = [];
     for (const s of [1, -1]) {
       add(new THREE.SphereGeometry(0.021, 10, 8).scale(0.4, 1, 0.7), skin, s * 0.1, -0.008, -0.005);                            // ear
-      const eye = new THREE.Group(); eye.position.set(s * 0.039, 0.016, 0.083); eye.scale.setScalar(L.sari ? 1.5 : 1.25); head.add(eye);
+      const eye = new THREE.Group(); eye.position.set(s * 0.039, 0.016, 0.083); eye.scale.setScalar(female ? 1.5 : 1.25); head.add(eye);
       add(new THREE.SphereGeometry(0.0165, 16, 12).scale(1.25, 0.78, 0.8), white, 0, 0, 0, eye);
       const iris = new THREE.Group(); iris.scale.set(1.35, 1.35, 1); eye.add(iris); add(new THREE.SphereGeometry(0.0082, 12, 10).scale(1, 1, 0.4), std(L.eyes ?? 0x3a2012, 0.2), 0, 0, 0.0125, iris); add(new THREE.SphereGeometry(0.0042, 10, 8).scale(1, 1, 0.4), std(0x050404, 0.1), 0, 0, 0.0148, iris);
-      const lid = add(new THREE.SphereGeometry(0.0178, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2).scale(1.25, 0.9, 0.86), L.sari ? std(new THREE.Color(L.skin).multiplyScalar(0.72).getHex(), 0.5) : skin, 0, 0, 0, eye);
-      if (L.sari) { const k = add(new THREE.TorusGeometry(0.0195, 0.0019, 6, 20, Math.PI).scale(1.12, 0.62, 1), dark, 0, 0.001, 0.0105, eye); k.rotation.x = -0.25; const wing = add(new THREE.CapsuleGeometry(0.0016, 0.009, 2, 6), dark, s * 0.025, 0.004, 0.007, eye); wing.rotation.z = -s * 1.05; }
-      const brow = add(new THREE.CapsuleGeometry(L.sari ? 0.0028 : 0.0045, 0.029, 3, 8).rotateZ(Math.PI / 2), hair, s * 0.038, 0.05, 0.1);
+      const lid = add(new THREE.SphereGeometry(0.0178, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2).scale(1.25, 0.9, 0.86), female ? std(new THREE.Color(L.skin).multiplyScalar(0.72).getHex(), 0.5) : skin, 0, 0, 0, eye);
+      if (female) { const k = add(new THREE.TorusGeometry(0.0195, 0.0019, 6, 20, Math.PI).scale(1.12, 0.62, 1), dark, 0, 0.001, 0.0105, eye); k.rotation.x = -0.25; const wing = add(new THREE.CapsuleGeometry(0.0016, 0.009, 2, 6), dark, s * 0.025, 0.004, 0.007, eye); wing.rotation.z = -s * 1.05; }
+      const brow = add(new THREE.CapsuleGeometry(female ? 0.0028 : 0.0045, 0.029, 3, 8).rotateZ(Math.PI / 2), hair, s * 0.038, 0.05, 0.1);
       this.eyes.push(iris); this.lids.push(lid); this.brows.push({ o: brow, s });
     }
     this.mouth = new THREE.Group(); this.mouth.position.set(0, -0.062, 0.1); head.add(this.mouth);
-    const w = L.sari ? 1 : 0.95; this.inner = add(new THREE.SphereGeometry(0.0165, 12, 8).scale(w, 0.5, 0.35), std(0x3a0f10, 0.8), 0, 0, 0.0005, this.mouth);
+    const w = female ? 1 : 0.95; this.inner = add(new THREE.SphereGeometry(0.0165, 12, 8).scale(w, 0.5, 0.35), std(0x3a0f10, 0.8), 0, 0, 0.0005, this.mouth);
     this.lips = [];
     for (const s of [1, -1]) {                                                                                               // each side of each lip, so corners can lift
-      const u = add(new THREE.CapsuleGeometry(L.sari ? 0.0042 : 0.0034, 0.017, 3, 8).rotateZ(Math.PI / 2), lip, s * 0.0085, 0.003, 0.004, this.mouth), l = add(new THREE.CapsuleGeometry(L.sari ? 0.0056 : 0.004, 0.014, 3, 8).rotateZ(Math.PI / 2), lip, s * 0.0065, -0.005, 0.004, this.mouth);
+      const u = add(new THREE.CapsuleGeometry(female ? 0.0042 : 0.0034, 0.017, 3, 8).rotateZ(Math.PI / 2), lip, s * 0.0085, 0.003, 0.004, this.mouth), l = add(new THREE.CapsuleGeometry(female ? 0.0056 : 0.004, 0.014, 3, 8).rotateZ(Math.PI / 2), lip, s * 0.0065, -0.005, 0.004, this.mouth);
       this.lips.push({ u, l, s });
     }
     // Hair: a cap tilted back off the forehead, then a style.
@@ -82,7 +83,7 @@ export class CastMember extends Person {
     if (L.cap) { add(new THREE.SphereGeometry(0.128, 24, 10, 0, Math.PI * 2, 0, Math.PI / 2).scale(0.95, 0.95, 1.02), std(L.cap, 0.8), 0, 0.045, -0.004); add(new THREE.CylinderGeometry(0.09, 0.09, 0.008, 20, 1, false, -1.2, 2.4).scale(1, 1, 0.9), std(L.cap, 0.8), 0, 0.052, 0.085); }
     if (L.headphones) { const h = add(new THREE.TorusGeometry(0.128, 0.008, 8, 24, Math.PI), std(0x22262a, 0.4), 0, 0.02, 0); for (const s of [1, -1]) add(new THREE.CylinderGeometry(0.032, 0.032, 0.028, 16).rotateZ(Math.PI / 2), std(L.headphones, 0.4), s * 0.117, 0.0, 0); h.scale.y = 1.05; }
     if (L.glasses) for (const s of [1, -1]) add(new THREE.TorusGeometry(0.024, 0.0018, 6, 20), std(0x2a2a2a, 0.4), s * 0.037, 0.016, 0.113);
-    if (L.sari) {
+    if (female) {
       add(new THREE.SphereGeometry(0.0052, 10, 8).scale(1, 1, 0.4), std(0x7a0f2a, 0.5), 0, 0.062, 0.107);                       // bindi
       for (const s of [1, -1]) { add(new THREE.SphereGeometry(0.007, 10, 8), GOLD, s * 0.104, -0.03, 0.006); add(new THREE.ConeGeometry(0.0145, 0.022, 14, 1), GOLD, s * 0.105, -0.052, 0.006); add(new THREE.SphereGeometry(0.0042, 8, 6), GOLD, s * 0.105, -0.067, 0.006); }
     }
@@ -171,6 +172,9 @@ const LOOKS = {
   titu: { skin: 0xa56b46, top: 0x17181d, legs: 0x17181d, shoes: 0x0d0d0f, beard: true, height: 1.08 },
   guard: { skin: 0x8d5a3b, top: 0x17181d, legs: 0x17181d, shoes: 0x0d0d0f, moustache: 0x14100e, height: 1.05 },
   lovely: { skin: 0xb9805a, top: 0x7a2ba0, legs: 0xf2efe9, shoes: 0xf2efe9, hair: 0x14100e, moustache: 0x14100e, height: 0.98 },
+  // Bottle-green velvet dress over opaque tights, camel sleeves for the coat she wears over it.
+  wife: { skin: 0xb9805a, hair: 0x1a100c, glam: true, kurta: true, top: 0x0f4a34, sleeve: 0xb98a55, lips: 0xa8283c, legs: 0x15161b, shoes: 0x1a1210, style: 'waves', height: 0.95 },
+  inspector: { skin: 0x8d5a3b, top: 0xa88a58, legs: 0x9c7f4e, kurta: false, shoes: 0x4a2a18, cap: 0x8a6d40, moustache: 0x14100e, height: 1.03 },
   moth: { skin: 0xa56b46, hair: 0xe6d9a8, top: 0x2a5a4a, legs: 0x1d2430, shoes: 0xe8e2d4, height: 1 },
 };
 /** A modelled cast member. It answers to the same names as a stand-in; mood and pose wait for clips that show them. */
@@ -188,10 +192,10 @@ export function hold(person, side, thing, x, y, z) {
   thing.position.set(0, 0, 0); if (bone) { person.root.updateMatrixWorld(true); const s = bone.getWorldScale(new THREE.Vector3()).x || 1; thing.scale.setScalar(1 / s); bone.add(thing); } else { thing.position.set(side === 'L' ? 0.25 : -0.25, 0.95, 0.15); person.root.add(thing); }
 }
 export const CAST_IDS = Object.keys(LOOKS);
-/** One of the named cast, or a dancer from a number. packs: loaded models by id. */
-export function createCast(id, packs = {}) {
+/** One of the named cast, or a dancer from a number. packs: loaded models by id. change: a different outfit for the stand-in. */
+export function createCast(id, packs = {}, change = null) {
   if (packs[id]) return new RiggedCast(packs[id], {});
-  if (typeof id === 'string') return new CastMember(LOOKS[id]);
+  if (typeof id === 'string') return new CastMember({ ...LOOKS[id], ...change });
   const tops = [0x1f4f8a, 0xc75b7a, 0xe9e2d0, 0x2a8a8a, 0xd9480f, 0x5b3a7a, 0xd9a514, 0x9c2f22], skins = [0x8d5a3b, 0xa56b46, 0xb9805a, 0x7a4a30], c = new CastMember({ skin: skins[id % 4], top: tops[id % 8], legs: [0x1d2430, 0x3b3f46, 0x2a2118][id % 3], shoes: 0xd8d2c6, style: id % 2 ? 'waves' : null, height: 0.92 + (id % 5) * 0.025 });
   c.dance = 1 + id * 1.37; return c;
 }

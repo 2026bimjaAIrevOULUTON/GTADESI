@@ -10,7 +10,8 @@
     "dev": "node tools/build.mjs --serve",
     "test": "node --test tests/unit/*.test.mjs",
     "test:browser": "node tests/browser/smoke.mjs",
-    "test:mission": "node tests/browser/mission.mjs"
+    "test:mission": "node tests/browser/mission.mjs",
+    "test:christmas": "node tests/browser/christmas.mjs"
   },
   "devDependencies": {
     "@fontsource/hind": "5.3.1",

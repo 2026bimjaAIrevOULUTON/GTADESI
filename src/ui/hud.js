@@ -107,9 +107,11 @@ export class Menu {
       ['Back', '', () => this.show(this.from)],
     ];
     if (this.page === 'controls') return [['Back', '', () => this.show(this.from)]];
-    if (this.page === 'pause') return [['Resume', '', () => this.on.resume()], ['Settings', '', () => this.show('settings')], ['Controls', '', () => this.show('controls')], ...(this.on.story ? [[...this.on.storyItem(), () => this.on.story()]] : []), ['Back to start point', '', () => this.on.reset()]];
-    return [['Play', '', () => this.on.play()], ['Settings', '', () => this.show('settings')], ['Controls', '', () => this.show('controls')]];
+    if (this.page === 'pause') return [['Resume', '', () => this.on.resume()], ['Settings', '', () => this.show('settings')], ['Controls', '', () => this.show('controls')], ...(this.on.story ? [[...this.on.storyItem(), () => this.on.story()]] : []), ...this.night(), ['Back to start point', '', () => this.on.reset()]];
+    return [['Play', '', () => this.on.play()], ...this.night(), ['Settings', '', () => this.show('settings')], ['Controls', '', () => this.show('controls')]];
   }
+  /** The dated night, when the game has one. It can be played on any day. */
+  night() { return this.on.eventItem ? [[...this.on.eventItem(), () => this.on.event()]] : []; }
   show(page) {
     if (page === 'settings' || page === 'controls') { if (this.page === 'title' || this.page === 'pause') this.from = this.page; }
     this.page = page; this.index = 0; this.open = true; this.rootEl.className = 'open ' + page; this.paint();
