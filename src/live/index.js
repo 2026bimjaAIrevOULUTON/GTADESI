@@ -97,7 +97,7 @@ export class Live {
       const dx = f.x - cam.x, dy = f.y - cam.y, dz = f.z - cam.z, d = Math.hypot(dx, dy, dz), see = Math.exp(-((d / reach) ** 2)) * (f.kind === 'high' ? 1 - fx.cloud : 1);
       if (see < 0.04 || dy < 60 || n >= MAX_AIR) continue;
       const k = FAR / d; o.position.set(cam.x + dx * k, cam.y + dy * k, cam.z + dz * k); o.scale.setScalar(k * Math.max(1.8, d * 0.0004)); o.rotation.set(f.kind === 'departure' ? -0.12 : f.kind === 'arrival' ? -0.04 : 0, f.h, 0); o.updateMatrix();
-      this.planes.setMatrixAt(n, o.matrix); this.planes.setColorAt(n, this.col.setRGB(0.3, 0.33, 0.38).multiplyScalar(1 - night * 0.93).lerp(haze, 1 - see)); n++;
+      this.planes.setMatrixAt(n, o.matrix); this.planes.setColorAt(n, this.col.setRGB(0.3, 0.33, 0.38).multiplyScalar(1 - night * 0.93).lerp(haze, (1 - see) * 0.7)); n++;
       const blink = (time * 1.05 + f.x * 0.0001 + n * 0.37) % 1 < 0.09 ? 3 : 0, a = see * (0.15 + night), side = 17 * o.scale.x, c = Math.cos(f.h), s = Math.sin(f.h), beam = f.kind === 'arrival' && f.y < 1900 ? 1.6 : 0;
       for (const [ox, oz, r, g, b] of [[side * c, -side * s, 1.4, 0.05, 0.05], [-side * c, side * s, 0.05, 1.1, 0.25], [0, 0, blink + beam, blink + beam * 0.95, blink + beam * 0.8]]) { P.setXYZ(m, o.position.x + ox, o.position.y, o.position.z + oz); C.setXYZ(m++, r * a, g * a, b * a); }
     }
