@@ -74,6 +74,8 @@ async function boot() {
   const cast = THEME.characters, pick = new URLSearchParams(location.search).get('player');
   const [playerPack, homePack, ...streetPacks] = await Promise.all([pick || cast.player, cast.home?.id, ...cast.street].map((id) => loadCharacter(id)));
   const player = new Player(THEME, world, playerPack); scene.add(player.group);
+  // Each street walker may have a lighter model for distance, named <id>_far.
+  await Promise.all(streetPacks.map(async (p, i) => { if (p) p.far = await loadCharacter(`${cast.street[i]}_far`); }));
   const traffic = new Traffic(scene, world, THEME, tex, Q, Q.detail > 0 ? streetPacks.filter(Boolean) : []);
   // Someone at home: she stands in the living room of the flat.
   const home = cast.home && makePerson(homePack, { skin: 0xb9805a, top: 0xc75b7a, legs: 0xe9e2d0, kurta: true, longHair: true, height: 0.95, shoes: 0xd8d2c6 });
