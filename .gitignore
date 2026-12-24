@@ -29,3 +29,8 @@ game28.dta
 
 # Log files
 warnings.log
+
+# World builder
+.world-cache/
+node_modules/
+__pycache__/

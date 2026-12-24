@@ -1,0 +1,57 @@
+// Runs the real loader over the shipped tiles, without a browser.
+import assert from "node:assert/strict";
+import { readFileSync, readdirSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { KIND, World } from "../loader.js";
+
+const base = fileURLToPath(new URL("../data/", import.meta.url));
+globalThis.document = { createElement: () => ({ remove() {} }), head: { append(el) { queueMicrotask(() => { try { new Function(readFileSync(el.src, "utf8"))(); } catch { el.onerror(); } }); } } };
+
+const load = async (x, z, radius = 700) => {
+  const w = new World({ base, radius });
+  await w.init();
+  for (let i = 0; i < 4000 && w.update(x, z, 50); i++) await new Promise((r) => setTimeout(r, 2));
+  assert.ok(w.ready(x, z), `tiles load at ${x},${z}`);
+  return w;
+};
+
+const w = await load(0, 0);
+const { index } = w;
+assert.equal(index.regions.length, readdirSync(base).length - 1, "every region file is listed");
+assert.match(index.attribution, /OpenStreetMap/);
+
+for (const [name, [x, z]] of Object.entries(index.places)) {
+  const p = await load(x, z);
+  let buildings = 0, roads = 0, points = 0, blocked = 0;
+  for (const t of p.tiles.values()) {
+    buildings += t.buildings.length; roads += t.roads.length;
+    for (const b of t.buildings) { assert.ok(b.h >= 1 && Number.isFinite(b.y) && b.kind <= KIND.WALL); }
+    for (const r of t.roads) if (r.cls <= 8) for (let i = 0; i + 3 < r.pts.length; i += 2) { points++; const mx = (r.pts[i] + r.pts[i + 2]) / 2, mz = (r.pts[i + 1] + r.pts[i + 3]) / 2; if (p.collide(mx, mz, 0.9).length) blocked++; }
+  }
+  assert.ok(buildings > 200 && roads > 50, `${name} has a city in it`);
+  assert.ok(blocked / points < 0.01, `${name}: ${blocked} of ${points} road points are blocked for a car`);
+  console.log(`ok ${name}: ${buildings} buildings, ${roads} road pieces, ${blocked}/${points} blocked`);
+}
+
+// Sector 76: the society is there, and a person can walk in through every gate.
+const s = index.sector76;
+assert.equal(s.gates.length, 5);
+assert.ok(s.towers.length >= 9, `${s.towers.length} tower blocks`);
+for (const t of s.towers) { const hit = w.collide(t.outline[0][0], t.outline[0][1], 1); assert.ok(hit.some((c) => Math.abs(c.building.h - s.floors * 3.2) < 1), "tower stands on its outline"); }
+for (const g of s.gates) for (let d = -4; d <= 4; d++) assert.equal(w.collide(g.x + Math.sin(g.heading) * d, g.z + Math.cos(g.heading) * d, 0.35).length, 0, `gate ${g.number} is open at ${d} m`);
+assert.ok(index.stations.some((q) => /Sector 76/.test(q.name)));
+
+// Collision pushes out, rays stop at walls, traffic keeps left.
+const b = [...w.tiles.values()].flatMap((t) => t.buildings).find((q) => q.box && q.kind === KIND.TOWER);
+const ax = (b.pts[0] + b.pts[2]) / 2, az = (b.pts[1] + b.pts[3]) / 2, c = w.collide(ax + (b.x - ax) * 0.02, az + (b.z - az) * 0.02, 0.5).find((q) => q.building === b);
+assert.ok(c.depth > 0.5 && (ax - b.x) * c.nx + (az - b.z) * c.nz > 0, "pushed out through the nearest wall");
+const l = Math.hypot(b.x - ax, b.z - az), dir = { x: (b.x - ax) / l, y: 0, z: (b.z - az) / l };
+const ray = w.raycast({ x: ax - dir.x * 3, y: b.y + 5, z: az - dir.z * 3 }, dir, 20);
+assert.ok(ray !== null && ray <= 3.01, `ray stops at the wall (${ray})`);
+const r = w.nearestRoad(-215, -3, 60, 4), px = r.x + Math.cos(r.heading) * 2, pz = r.z - Math.sin(r.heading) * 2;
+assert.ok(Math.abs(w.nearestRoad(px, pz, 60, 4).heading - r.heading) < 0.2, "left of travel keeps the same heading");
+
+// Leaving an area frees it.
+for (let i = 0; i < 200; i++) { w.update(-20000, 0, 50); await new Promise((q) => setTimeout(q, 2)); }
+assert.equal(w.collide(b.x, b.z, 1).length, 0);
+console.log("ok sector 76, collision, rays, lanes, unloading");
