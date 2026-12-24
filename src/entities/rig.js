@@ -99,5 +99,21 @@ export class RiggedPerson {
   }
 }
 
+/** A rigged person with a lighter stand-in for distance. Set `far` each frame; only the model being shown is animated. */
+export class LodPerson {
+  constructor(pack, look = {}) {
+    this.full = new RiggedPerson(pack, look); this.light = new RiggedPerson(pack.far, look);
+    this.root = new THREE.Group(); this.root.add(this.full.root, this.light.root); this.far = false; this.light.root.visible = false;
+    this.sitHeight = this.full.sitHeight;
+  }
+  has(state) { return this.full.has(state); }
+  animate(dt, speed, state = 'ground') {
+    const swap = this.far && !this.wasFar ? 1 : !this.far && this.wasFar ? -1 : 0; this.wasFar = this.far;
+    if (swap) { this.full.root.visible = !this.far; this.light.root.visible = this.far; }
+    const p = this.far ? this.light : this.full; p.far = this.far;
+    return p.animate(dt, speed, state);
+  }
+}
+
 /** A person to put in the world: the loaded model when there is one, the built-in figure otherwise. */
-export function makePerson(pack, look, shadows = true) { return pack ? new RiggedPerson(pack, look) : new Person(look, shadows); }
+export function makePerson(pack, look, shadows = true) { return pack ? (pack.far ? new LodPerson(pack, look) : new RiggedPerson(pack, look)) : new Person(look, shadows); }
