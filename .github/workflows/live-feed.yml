@@ -6,7 +6,7 @@ on:
     - cron: '7,37 * * * *'
   workflow_dispatch:
   push:
-    paths: ['tools/live/feed.mjs', 'src/live/weather.js', '.github/workflows/live-feed.yml']
+    paths: ['story/beats.json', 'tools/live/feed.mjs', 'src/live/weather.js', '.github/workflows/live-feed.yml']
 permissions:
   contents: read
 concurrency:
@@ -26,11 +26,12 @@ jobs:
             tools/live
             src/live
             src/core
+            story
       - name: Bring back the last files
         run: |
           mkdir -p live-data
           if git fetch --depth 1 origin live-data; then
-            for f in weather.json satellites.json; do git show "FETCH_HEAD:$f" > "live-data/$f" || rm -f "live-data/$f"; done
+            for f in weather.json satellites.json beats.json; do git show "FETCH_HEAD:$f" > "live-data/$f" || rm -f "live-data/$f"; done
           fi
       - name: Fetch
         run: node tools/live/feed.mjs live-data

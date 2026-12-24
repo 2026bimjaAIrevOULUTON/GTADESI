@@ -20,14 +20,15 @@ view.update(player.x, player.z);
 
 Metres, x east, y up, z south, heading h = forward (sin h, 0, cos h). 0,0 is Sector 76, Noida.
 `world` has `groundAt`, `collide`, `raycast`, `nearestRoad`, `streetName`, `ready`. `view.setNight(0..1)` lights the windows.
-`world.index` has `places`, `stations`, and `sector76` (gates, tower outlines, shop points).
+`world.index` has `places`, `stations`, and `sector76` (gates, tower outlines, `parts` with floors per tower, `features` such as the pool and courts, shop points, society outline).
 
 ## What is real and what is estimated
 
 - Real, from the map: positions and shapes of buildings, roads, water, parks, gates, metro line and stations.
 - Estimated: most building heights and types (under 1% of buildings have one mapped), all facades, trees and most street lamps. Society walls follow the mapped boundary.
 - Simplified: flyovers lie flat on the ground, tunnels and underground metro are left out.
-- Sector 76: gate numbers and the E tower position are not in the map. See `tools/world/sector76.py`, which is the file to correct.
+- Sector 76: the map has no tower letters or gate numbers. The E tower is confirmed as the south-east block; gate numbers are still a guess. See `tools/world/sector76.py`, which is the file to correct.
+- Sector 76 look (cream towers with white balusters, 10 to 22 floors, red roofs, blue courts, white canopies on Street 76, blue gate boards) follows public photos, videos and listings. Which tower has how many floors, and where the clubhouse, pool, courts and play area stand, are guesses. `SOCIETY_WALL` in `textures.js` is the wall colour.
 
 The rules for floor height (3.2 m), road widths, land layers and lamp spacing follow BIMja's city builder; the code here is new.
 

@@ -8,6 +8,7 @@ import { createWorld } from './world/index.js';
 import { makeTextures } from './world/textures.js';
 import { buildBoards } from './world/boards.js';
 import { WorldView } from '../world/view.js';
+import { createAir } from './fx/air.js';
 import { Sky } from './world/sky.js';
 import { buildTower } from './world/towerview.js';
 import { Player } from './entities/player.js';
@@ -20,10 +21,12 @@ import { Overhead } from './live/overhead.js';
 
 const TEST = /[?&#]test/.test(location.href);
 const SAVE_KEY = 'gtadesi.save.v1';
+// Low, Medium, High, Ultra. ratio: render scale. ao: ambient occlusion samples and strength. detail: near-player geometry.
 const QUALITY = [
-  { ratio: 0.8, shadow: 1024, smooth: 0, bloom: false, cars: 12, peds: 12, parkedSkip: 3, lamps: 2, radius: 650, near: 300 },
-  { ratio: 1, shadow: 2048, smooth: 4, bloom: true, cars: 20, peds: 22, parkedSkip: 2, lamps: 4, radius: 950, near: 440 },
-  { ratio: 1.5, shadow: 4096, smooth: 4, bloom: true, cars: 26, peds: 32, parkedSkip: 1, lamps: 6, radius: 1200, near: 520 },
+  { name: 'Low', ratio: 0.8, shadow: 1024, smooth: 0, bloom: false, ao: null, detail: 0, cars: 12, peds: 12, parkedSkip: 3, lamps: 2, radius: 650, near: 300 },
+  { name: 'Medium', ratio: 1, shadow: 2048, smooth: 0, bloom: true, ao: { samples: 8, strength: 0.85 }, detail: 1, cars: 18, peds: 18, parkedSkip: 2, lamps: 4, radius: 850, near: 400 },
+  { name: 'High', ratio: 1, shadow: 2048, smooth: 4, bloom: true, ao: { samples: 12, strength: 1 }, detail: 2, cars: 22, peds: 24, parkedSkip: 2, lamps: 5, radius: 1000, near: 460 },
+  { name: 'Ultra', ratio: 1.5, shadow: 4096, smooth: 4, bloom: true, ao: { samples: 16, strength: 1 }, detail: 2, cars: 28, peds: 32, parkedSkip: 1, lamps: 6, radius: 1200, near: 520 },
 ];
 const store = {
   load() { try { return JSON.parse(localStorage.getItem(SAVE_KEY)) || {}; } catch { return {}; } },
@@ -32,8 +35,11 @@ const store = {
 
 async function boot() {
   const saved = store.load();
-  const settings = { quality: 1, volume: 0.8, vibration: true, sensitivity: 1, invertY: false, live: true, weather: 0, clock: false, ...(saved.settings || {}) };
-  const Q = QUALITY[settings.quality];
+  const settings = { quality: 2, volume: 0.8, vibration: true, sensitivity: 1, invertY: false, live: true, weather: 0, clock: false, ...(saved.settings || {}) };
+  // ?quality=0..3 picks a preset for one run, for comparing them.
+  const forced = new URLSearchParams(location.search).get('quality');
+  if (forced !== null && QUALITY[+forced]) settings.quality = +forced;
+  const Q = QUALITY[settings.quality] || QUALITY[2];
   const canvas = document.getElementById('game');
   let renderer;
   try { renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', stencil: false }); }
@@ -51,7 +57,8 @@ async function boot() {
   const view = new WorldView(THREE, world.map, scene, { near: Q.near });
   while (view.update(world.spawn.x, world.spawn.z) > 0) { /* build everything round the start before the first frame */ }
   const boards = buildBoards(world); scene.add(boards.group);
-  const towerView = buildTower(world.tower, tex, uniforms); scene.add(towerView.group);
+  const air = createAir(scene, { halos: Q.detail ? 40 : 0, motes: [0, 160, 260][Q.detail] });
+  const towerView = buildTower(world.tower, tex, uniforms, Q.detail); scene.add(towerView.group);
   const sky = new Sky(scene, renderer);
   // Rigged characters load from the characters/ folder when they are there. ?player=id swaps the player's model for a check.
   const cast = THEME.characters, pick = new URLSearchParams(location.search).get('player');
@@ -64,13 +71,13 @@ async function boot() {
   const input = new Input(canvas), audio = new Audio(), hud = new Hud(THEME, world);
   // Tests pick their own feed address, so an automated run never goes online by accident.
   const live = new Live(scene, { sky, traffic, settings, base: TEST ? new URLSearchParams(location.search).get('feed') : THEME.liveFeed });
-  const post = createPost(renderer, scene, camera, Q.smooth);
+  const post = createPost(renderer, scene, camera, Q.smooth, Q.ao);
   const R = rng(Date.now() & 0xffff);
 
   // A few real lights that hop to whichever street lamps are nearest, plus the player's headlights.
   const lampLights = Array.from({ length: Q.lamps }, () => { const l = new THREE.PointLight(0xffb469, 0, 26, 1.5); scene.add(l); return l; });
   const LAMP = new THREE.Color(0xffb469), ROOM = new THREE.Color(0xffe6c4);
-  const roomLights = world.tower.lights.map((l) => { const [wx, wz] = world.tower.toWorld(l.x, l.z); return new THREE.Vector3(wx, l.y, wz); });
+  const roomLights = world.tower.lights.map((l) => { const [wx, wz] = world.tower.toWorld(l.x, l.z); return new THREE.Vector3(wx, l.y - 0.5, wz); });
   const headlight = new THREE.SpotLight(0xfff1d6, 0, 70, 0.55, 0.7, 1.2); scene.add(headlight, headlight.target);
 
   // ---------- state ----------
@@ -107,7 +114,7 @@ async function boot() {
   };
   const persist = () => store.save({ settings, cash: state.cash, hour: state.hour, runs: state.runs, x: player.vehicle ? player.vehicle.x : player.x, z: player.vehicle ? player.vehicle.z : player.z });
   const resume = () => { state.paused = false; state.started = true; menu.hide(); audio.start(); audio.suspend(false); input.lockPointer(); document.body.classList.add('playing'); };
-  const pause = () => { if (!state.started) return; city.hide(); state.paused = true; menu.show('pause'); audio.suspend(true); input.unlockPointer(); document.body.classList.remove('playing'); persist(); };
+  const pause = () => { if (!state.started) return; city.hide(); THEME.perf = `${Math.round(state.fps)} frames a second on ${QUALITY[settings.quality].name}`; state.paused = true; menu.show('pause'); audio.suspend(true); input.unlockPointer(); document.body.classList.remove('playing'); persist(); };
   const menu = new Menu(THEME, settings, {
     play: () => { resume(); hud.toast('You are home. Take the lift or the stairs down, then follow the orange beam.'); },
     resume, settings: applySettings, tick: () => audio.tick(), rumble: () => input.rumble(0.6, 0.6, 180),
@@ -238,9 +245,9 @@ async function boot() {
       // Indoors the same few lights become ceiling lights; outdoors they sit on the nearest street lamps.
       if (world.indoors(player.x, player.z, player.y)) {
         const near = roomLights.map((p) => [(p.x - player.x) ** 2 + (p.z - player.z) ** 2 + ((p.y - player.y - 2.5) * 3) ** 2, p]).sort((p, q) => p[0] - q[0]);
-        lampLights.forEach((l, i) => { l.position.copy(near[i][1]); l.color.copy(ROOM); l.distance = 13; l.intensity = 16; });
+        lampLights.forEach((l, i) => { l.position.copy(near[i][1]); l.color.copy(ROOM); l.distance = 11; l.intensity = 4.2; });
       } else {
-        const near = lampsNear(f.x, f.z);
+        const near = lampsNear(f.x, f.z); air.setLamps(near.map((p) => p[1]));
         lampLights.forEach((l, i) => { if (near[i]) l.position.copy(near[i][1]); l.color.copy(LAMP); l.distance = 26; l.intensity = i < n && near[i] ? night * 34 : 0; });
       }
     }
@@ -294,7 +301,7 @@ async function boot() {
     const focus = state.started ? player : world.tower;
     world.stream(focus.x, focus.z); view.update(focus.x, focus.z); view.setNight(sky.night); boards.update(sky.night);
     if (home && Math.abs(player.y - home.root.position.y) < 6) home.animate(dt, 0, 'ground');
-    towerView.update(dt, sky.night); updateLights(dt);
+    towerView.update(dt, sky.night); updateLights(dt); air.update(state.time, sky.night, camera, state.started && world.indoors(player.x, player.z, player.y));
     if (render && !city.open) { renderer.info.reset(); post.render(state.time, sky.night, player.vehicle ? clamp(player.vehicle.speed / 45, 0, 1) : 0); }
   }
 
@@ -307,6 +314,8 @@ async function boot() {
       play: () => { resume(); },
       step: (n = 1, dt = 1 / 60, a = {}, hit = {}) => { for (let i = 0; i < n; i++) { override = { a, hit: i === 0 ? hit : {} }; frame(dt, false); } override = null; },
       render: () => { frame(0, true); return renderer.info.render; },
+      // A still from a fixed camera, for before-and-after comparisons.
+      shot: (p, t, fov = 60) => { frame(0, false); camera.fov = fov; camera.updateProjectionMatrix(); camera.position.set(...p); camera.lookAt(...t); player.group.visible = true; renderer.info.reset(); post.render(state.time, sky.night, 0); return renderer.info.render; },
       setHour: (h) => { state.hour = h; }, look: (yaw, pitch) => { state.camYaw = yaw; state.camPitch = pitch; state.lookIdle = 0; } };
     return;
   }

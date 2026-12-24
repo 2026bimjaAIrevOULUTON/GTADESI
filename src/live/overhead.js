@@ -138,7 +138,7 @@ export class Overhead {
     const rows = [['Can see', vis === null ? '–' : vis >= 9600 ? '10 km or more' : vis >= 1000 ? `${(vis / 1000).toFixed(1)} km` : `${Math.round(vis / 10) * 10} m`], ['Wind', w.windKph < 2 ? 'Calm' : `${Math.round(w.windKph)} km/h${w.windDeg === null ? '' : ` from ${dirs[Math.round(w.windDeg / 45) % 8]}`}`], ['Humidity', w.humidity === null ? '–' : `${w.humidity}%`], ['Roads', `${Math.round(L.density * 100)}% busy`]];
     const html = rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join(''); if (html !== this.rows) { this.rows = html; this.$('dl').innerHTML = html; }
     const hhmm = (ms) => new Date(ms).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Asia/Kolkata' });
-    this.set('.from', { live: `Real report from Delhi airport, ${hhmm(w.at)}`, simulated: 'Simulated weather for the season', chosen: 'Weather chosen in Settings' }[L.source]); this.$('.from').classList.toggle('real', L.source === 'live');
+    this.set('.from', { live: `Real report from Delhi airport, ${hhmm(w.at)}`, simulated: 'Simulated weather for the season', chosen: this.live.forced ? 'Weather set by the story' : 'Weather chosen in Settings', story: 'Weather set by the story' }[L.source]); this.$('.from').classList.toggle('real', L.source === 'live');
     this.set('.how', pad ? 'Left stick move · R2, L2 zoom · Create whole region · ○ close' : 'Drag or W A S D move · Wheel or Q, E zoom · C whole region · M close');
     this.set('.credit2', [`Map data ${this.theme.credit}`, ...L.credits].join(' · '));
   }

@@ -4,7 +4,7 @@ import { atNoidaHour, lookAt, makeOrbit, moonDirection, noidaHour, sunDirection,
 import { PRESETS, describe, effects, readReport, simulate } from '../../src/live/weather.js';
 import { AIRPORT, flights, landsWest, trafficDensity } from '../../src/live/city.js';
 import { Feed } from '../../src/live/feed.js';
-import { orbitFile, weatherFile } from '../../tools/live/feed.mjs';
+import { beatsFile, orbitFile, weatherFile } from '../../tools/live/feed.mjs';
 
 const at = (iso) => Date.parse(iso), deg = 180 / Math.PI;
 
@@ -66,5 +66,6 @@ test('the feed files take the services\' formats', () => {
   const o = { OBJECT_NAME: 'ISS (ZARYA)', EPOCH: '2026-12-24T03:12:44.123456', MEAN_MOTION: 15.49, ECCENTRICITY: 0.0004, INCLINATION: 51.63, RA_OF_ASC_NODE: 100.1, ARG_OF_PERICENTER: 20, MEAN_ANOMALY: 340, MEAN_MOTION_DOT: 0.0001 };
   const f = orbitFile([...Array(12).fill({ ...o, OBJECT_NAME: 'SL-16 R/B' }), o, { ...o, MEAN_MOTION: 'x' }], 5); assert.equal(f.list.length, 13); assert.equal(f.list[0].name, 'ISS (ZARYA)'); assert.equal(f.list[0].epoch, Date.parse('2026-12-24T03:12:44.123Z'));
   assert.throws(() => orbitFile('<html>', 5)); assert.throws(() => weatherFile([]));
+  assert.deepEqual(beatsFile('{"at":1,"list":[{"id":"a"}]}', 9), { at: 9, list: [{ id: 'a' }] }); for (const bad of ['', '[]', '{"list":[3]}']) assert.throws(() => beatsFile(bad, 9));
   assert.equal(weatherFile([{ obsTime: 100, temp: 1 }, { obsTime: 200, temp: 2 }]).tempC, 2);
 });

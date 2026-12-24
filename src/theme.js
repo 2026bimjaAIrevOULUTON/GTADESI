@@ -9,7 +9,7 @@ export const THEME = {
   minutesPerSecond: 1, // game minutes that pass per real second
 
   // The walk-in home tower. The flat label is deliberately not a real address.
-  tower: { name: 'E', flatLabel: 'E-70X', tint: 0xd8c9ad },
+  tower: { name: 'E', flatLabel: 'E-70X', tint: 0xdccfbc },
 
   // The overhead city screen, and where the live files come from (see README, "Live world"). An empty feed keeps the game offline.
   overhead: { title: 'Upar Se', native: 'ऊपर से' },

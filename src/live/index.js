@@ -30,7 +30,7 @@ export class Live {
   constructor(scene, { sky, traffic, settings, base, fetcher, storage, now = Date.now }) {
     Object.assign(this, { sky, traffic, settings, now });
     this.feed = new Feed(base, { fetcher, storage, now });
-    this.air = []; this.sats = []; this.up = []; this.fx = null; this.wx = null; this.source = 'simulated'; this.tick = 0; this.flash = 0; this.forced = null;
+    this.air = []; this.sats = []; this.up = []; this.fx = null; this.wx = null; this.source = 'simulated'; this.tick = 0; this.flash = 0; this.forced = null; this.today = null;
     this.skyMs = now(); this.orbits = null; this.sample = {};
 
     // Aircraft: drawn on a sphere just inside the view limit, a little larger than life so they read as aircraft.
@@ -59,15 +59,19 @@ export class Live {
 
   /** The hour the clock should show when it follows the real time in Noida, or null for the story clock. */
   get clock() { return this.settings.clock ? noidaHour(this.now()) : null; }
+  /** Weather for the whole day from a story beat, or null. A scene's force() and the player's own choice in Settings both win over it. */
+  suggest(kind) { if (kind !== this.today) { this.today = kind; this.tick = 0; } }
+  /** The approved story beats file { at, list }, or null offline or with the live setting off. Unchecked: read it through beatsFor(). */
+  get beats() { return this.settings.live ? this.feed.get('beats', 30 * 24 * HOUR) : null; }
   /** Holds one kind of weather for a scene ('rain', 'fog', 'haze', 'clear'), or null to let go. */
   force(kind) { this.forced = kind; this.tick = 0; }
 
   /** Reads the feed and settles on the weather. Runs every few seconds. */
   decide(hour) {
-    const now = this.now(), kind = this.forced || WEATHER[this.settings.weather || 0], on = this.settings.live;
-    if (on) { this.feed.refresh('weather', 20 * 60000); this.feed.refresh('satellites', 12 * HOUR); }
+    const now = this.now(), chosen = WEATHER[this.settings.weather || 0], kind = this.forced || (chosen !== 'auto' ? chosen : this.today), on = this.settings.live;
+    if (on) { this.feed.refresh('weather', 20 * 60000); this.feed.refresh('satellites', 12 * HOUR); this.feed.refresh('beats', HOUR); }
     const real = on && this.feed.get('weather', 4 * HOUR);
-    this.source = PRESETS[kind] ? 'chosen' : real ? 'live' : 'simulated';
+    this.source = PRESETS[kind] ? (this.forced || chosen !== 'auto' ? 'chosen' : 'story') : real ? 'live' : 'simulated';
     this.wx = PRESETS[kind] || real || simulate(atNoidaHour(now, hour));
     this.want = effects(this.wx); this.text = describe(this.wx);
     const s = on && this.feed.get('satellites', 14 * 24 * HOUR), key = s ? s.at : 'made up';

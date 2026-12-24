@@ -1,7 +1,7 @@
 // Collects the real data the game can show and writes it as two small files: weather.json and satellites.json.
 // Run by .github/workflows/live-feed.yml. By hand: node tools/live/feed.mjs <folder>
 // Neither service answers web pages directly, and both ask not to be polled by every visitor, so one job asks for everyone.
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readReport } from '../../src/live/weather.js';
@@ -25,6 +25,12 @@ export function orbitFile(list, now) {
   if (out.length < 10) throw new Error(`only ${out.length} orbits`); return { source: 'CelesTrak (celestrak.org)', at: now, list: out.slice(0, 220) };
 }
 
+/** Approved story beats, stamped with the time of copying. The game checks every field again before using one. */
+export function beatsFile(text, now) {
+  const d = JSON.parse(text); if (!Array.isArray(d?.list) || !d.list.every((b) => b && typeof b === 'object')) throw new Error('beats.json needs { "list": [ ... ] }');
+  if (text.length > 100000) throw new Error('beats.json is over 100 KB'); return { at: now, list: d.list };
+}
+
 async function get(url) {
   const r = await fetch(url, { headers: { 'user-agent': 'city-game-live-feed/1.0', accept: 'application/json' }, signal: AbortSignal.timeout(20000) });
   if (!r.ok) throw new Error(`${new URL(url).host} answered ${r.status}`); return r.json();
@@ -40,5 +46,9 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     try { const d = await make(); if (d) writeFileSync(join(dir, name), JSON.stringify(d)); console.log(name, d ? JSON.stringify(d).slice(0, 420) : 'still fresh, kept'); }
     catch (e) { failed++; console.warn(`::warning::${name}: ${e.message}${existsSync(join(dir, name)) ? ' (kept the last one)' : ''}`); }
   }
+  // Story beats come from this repository, so what is on main is what was approved. No file there means none are published.
+  const beats = fileURLToPath(new URL('../../story/beats.json', import.meta.url)), to = join(dir, 'beats.json');
+  if (!existsSync(beats)) rmSync(to, { force: true });
+  else try { const d = beatsFile(readFileSync(beats, 'utf8'), now); writeFileSync(to, JSON.stringify(d)); console.log('beats.json', d.list.length, 'beats'); } catch (e) { console.warn(`::warning::beats.json: ${e.message}`); }
   if (failed === jobs.length) process.exit(1);
 }

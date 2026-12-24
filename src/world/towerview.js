@@ -2,9 +2,10 @@
 import * as THREE from 'three';
 import { MeshBuilder } from './meshbuilder.js';
 import { facadeMaterial } from './facade.js';
+import { buildFacade } from './towerdetail.js';
 import { FH, LEVELS, HOME, HALF_W, HALF_D, BASE } from './tower.js';
 
-export function buildTower(tower, tex, uniforms) {
+export function buildTower(tower, tex, uniforms, detail = 2) {
   const group = new THREE.Group(); group.position.set(tower.x, 0, tower.z); group.rotation.y = tower.heading;
   const B = { paint: new MeshBuilder(), tile: new MeshBuilder(), wood: new MeshBuilder(), cloth: new MeshBuilder(), glow: new MeshBuilder() };
   for (const b of tower.boxes) {
@@ -15,22 +16,25 @@ export function buildTower(tower, tex, uniforms) {
   const add = (mb, mat, cast = true) => { if (mb.empty) return null; const m = new THREE.Mesh(mb.build(), mat); m.castShadow = cast; m.receiveShadow = true; group.add(m); return m; };
   const std = (o) => new THREE.MeshStandardMaterial({ vertexColors: true, ...o });
   add(B.paint, std({ roughness: 0.93 }));
-  add(B.tile, std({ map: tex.tiles, roughness: 0.32, envMapIntensity: 0.5 }), false);
-  add(B.wood, std({ map: tex.wood, roughness: 0.6 }));
+  add(B.tile, std({ map: tex.tiles, normalMap: tex.tilesRelief, normalScale: new THREE.Vector2(0.5, 0.5), roughness: 0.3, envMapIntensity: 0.6 }), false);
+  add(B.wood, std({ map: tex.wood, normalMap: tex.woodRelief, normalScale: new THREE.Vector2(0.6, 0.6), roughness: 0.55 }));
   add(B.cloth, std({ roughness: 1 }));
   const glowMat = new THREE.MeshStandardMaterial({ vertexColors: true, emissive: 0xffe9c4, emissiveIntensity: 1 });
   add(B.glow, glowMat, false);
 
-  // Outside: the same window texture as the other housing towers, left off where the home flat and the lobby door are.
-  const fac = new MeshBuilder(), seed = 0.37, o = 0.015, bays = (w) => Math.round(w / 3);
-  for (let k = 0; k < LEVELS; k++) {
-    const y0 = BASE + k * FH, y1 = y0 + FH, opt = (w) => ({ uv: [0, k, bays(w), k + 1], color: tower.tint, seed });
-    fac.wall(0, -HALF_D - o, 0, -1, HALF_W * 2, y0, y1, opt(HALF_W * 2));
-    fac.wall(HALF_W + o, 0, 1, 0, HALF_D * 2, y0, y1, opt(HALF_D * 2)); fac.wall(-HALF_W - o, 0, -1, 0, HALF_D * 2, y0, y1, opt(HALF_D * 2));
-    const front = k === 0 ? [[-HALF_W, -3], [3, HALF_W]] : k === HOME ? [[-HALF_W, 3]] : [[-HALF_W, HALF_W]];
-    for (const [a, b] of front) fac.wall((a + b) / 2, HALF_D + o, 0, 1, b - a, y0, y1, opt(b - a));
+  // Outside. From Medium quality up it is built as real windows, frames, rails and pipes; on Low it is one window picture.
+  if (detail > 0) group.add(buildFacade(tower, tex, uniforms, detail));
+  else {
+    const fac = new MeshBuilder(), seed = 0.37, o = 0.015, bays = (w) => Math.round(w / 3);
+    for (let k = 0; k < LEVELS; k++) {
+      const y0 = BASE + k * FH, y1 = y0 + FH, opt = (w) => ({ uv: [0, k, bays(w), k + 1], color: tower.tint, seed });
+      fac.wall(0, -HALF_D - o, 0, -1, HALF_W * 2, y0, y1, opt(HALF_W * 2));
+      fac.wall(HALF_W + o, 0, 1, 0, HALF_D * 2, y0, y1, opt(HALF_D * 2)); fac.wall(-HALF_W - o, 0, -1, 0, HALF_D * 2, y0, y1, opt(HALF_D * 2));
+      const front = k === 0 ? [[-HALF_W, -3], [3, HALF_W]] : k === HOME ? [[-HALF_W, 3]] : [[-HALF_W, HALF_W]];
+      for (const [a, b] of front) fac.wall((a + b) / 2, HALF_D + o, 0, 1, b - a, y0, y1, opt(b - a));
+    }
+    add(fac, facadeMaterial(tex.resi, uniforms, { lit: 0.6, warm: 0.8 }), false);
   }
-  add(fac, facadeMaterial(tex.resi, uniforms, { lit: 0.6, warm: 0.8 }), false);
 
   // Signs, doors, pictures.
   const lab = new MeshBuilder();
