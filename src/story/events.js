@@ -36,7 +36,7 @@ export const EVENTS = [
         { id: 'moth', text: 'Give it back to Moth', then: 'He puts it inside his jacket and leaves before the cake. His paper crown stays on the chair.' },
       ],
     },
-    cut: 'Home, one in the morning. The Santa beard hangs on the second bedroom's door handle. The door closes, and the beard swings.',
+    cut: 'Home, one in the morning. The Santa beard hangs on the second bedroom\'s door handle. The door closes, and the beard swings.',
     keepsakes: [
       { id: 'doorstop', text: 'A brass doorstop shaped like an elephant, from Sukriti. Her tag says: "Ab har darwaza khula rahega."' },
       { id: 'tape', text: 'A cassette marked "Ek minute, 25 December". Play it in the flat to hear the quietest minute in Noida.' },
