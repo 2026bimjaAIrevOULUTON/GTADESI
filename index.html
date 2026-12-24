@@ -4945,7 +4945,9 @@ ${Ow}`).replace("#include <lights_physical_pars_fragment>",`#include <lights_phy
 ${Fw}
 #undef RE_Direct
 #define RE_Direct RE_Direct_Skin
-`)},i.customProgramCacheKey=()=>"gd-skin",i}var Bw=`
+`).replace("#include <lights_physical_fragment>",`#include <lights_physical_fragment>
+        float gdMatte = 1.0 - smoothstep( 0.72, 0.9, roughnessFactor );
+        material.sheenColor *= gdMatte; material.specularColor *= gdMatte; material.specularF90 *= gdMatte;`)},i.customProgramCacheKey=()=>"gd-skin",i}var Bw=`
 void RE_Direct_Hair( const in IncidentLight directLight, const in vec3 geometryPosition, const in vec3 geometryNormal, const in vec3 geometryViewDir, const in vec3 geometryClearcoatNormal, const in PhysicalMaterial material, inout ReflectedLight reflectedLight ) {
   vec3 T = normalize( vStrand );
   float shift = ( vStrandShift - 0.5 ) * 0.35;
@@ -4961,7 +4963,7 @@ void RE_Direct_Hair( const in IncidentLight directLight, const in vec3 geometryP
   reflectedLight.directDiffuse += directLight.color * diff * material.diffuseColor * RECIPROCAL_PI;
   reflectedLight.directSpecular += directLight.color * wrap * ( s1 * vec3( 0.03 ) + s2 * uHairGlow * 0.10 );
 }
-`;function Hw(r,{glow:t=[.42,.22,.13],alphaTest:e=.42}={}){let i=new ai({name:r.name,map:r.map,color:r.color,roughness:.62,metalness:0,side:Pe,vertexColors:r.vertexColors,alphaTest:e,alphaToCoverage:!0,specularIntensity:.12,envMapIntensity:.6});return i.map&&(i.map.anisotropy=8),i.onBeforeCompile=n=>{n.uniforms.uHairGlow={value:new D(...t)},n.vertexShader=n.vertexShader.replace("#include <common>",`#include <common>
+`;function Hw(r,{glow:t=[.42,.22,.13],alphaTest:e=.42}={}){let i=new ai({name:r.name,map:r.map,color:r.color,roughness:.62,metalness:0,side:Pe,vertexColors:r.vertexColors,alphaTest:e,alphaToCoverage:!0,specularIntensity:.12,envMapIntensity:.2});return i.map&&(i.map.anisotropy=8),i.onBeforeCompile=n=>{n.uniforms.uHairGlow={value:new D(...t)},n.vertexShader=n.vertexShader.replace("#include <common>",`#include <common>
 varying vec3 vStrand; varying float vStrandShift; attribute vec3 strand;`).replace("#include <skinnormal_vertex>",`#include <skinnormal_vertex>
         vec3 st = strand;
         #ifdef USE_SKINNING
