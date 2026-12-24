@@ -2,7 +2,7 @@
   "idle": {"file": "15_04.bvh", "start": 2.2, "loop": [4, 5.6]},
   "walk": {"file": "143_29.bvh", "start": 3.5, "loop": [0.8, 1.5]},
   "run": {"file": "09_01.bvh", "start": 0.2, "loop": [0.5, 0.9]},
-  "sit": {"file": "143_18.bvh"},
+  "sit": {"file": "14_30.bvh", "start": 1.0, "end": 5.0},
   "talk": {"file": "18_08.bvh", "start": 2.0, "end": 10.0},
   "laugh": {"file": "79_70.bvh"},
   "wave": {"file": "143_25.bvh"},

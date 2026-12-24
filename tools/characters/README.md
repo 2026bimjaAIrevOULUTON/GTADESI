@@ -1,0 +1,44 @@
+# Character builder and studio
+
+Builds realistic, rigged, clothed characters as `.glb` files from a small JSON spec, and a studio page that any agent can drive.
+
+## Build a character
+
+```
+python tools/characters/build.py tools/characters/specs/sonakshi.json out.glb
+```
+
+Needs Python with numpy, scipy, opencv, mediapipe and bpy (Blender as a module, used for the shirt drape), plus the MakeHuman base mesh and targets (CC0).
+
+| Setting (environment) | What it does |
+|---|---|
+| `CHAR_SHEETS` | Folder holding the reference sheets named in the spec. Sheets are not committed. |
+| `CHAR_MOCAP` | Folder of CMU motion-capture `.bvh` files. When set, the clips listed in `clips.json` are retargeted into the file. |
+| `CHAR_LOD=game` | Lighter mesh for the game: coarser head, cloth and hair. |
+| `CHAR_TEX=2048` | Largest texture size. |
+
+To fit a face to a new sheet: `python fit_likeness.py spec.json sheet.jpg views.json`.
+
+## What is in the file
+
+- Skeleton with VRM humanoid bone names, plus hair bones `hairL/R/B1-4`. Metres, y up, the character faces +z.
+- 28 face shapes with ARKit-style names (`mouthSmileLeft`, `eyeBlinkLeft`, `jawOpen`, …).
+- Clips, all in place: `idle`, `walk`, `run` (looping), `sit`, `talk`, `laugh`, `wave`, `dance`.
+- Every character is an adult and is clothed. Skin covered by clothing is removed from the mesh.
+
+## Studio
+
+`node tools/build-studio.mjs` writes `studio.html`. Open it, drop a `.glb` on it, or pass `?model=path.glb`.
+
+Agents drive it with JSON commands:
+
+```js
+await studio.run({ do: 'load', url: 'sonakshi.glb' })
+await studio.run([{ do: 'play', clip: 'dance' }, { do: 'face', name: 'smile' }, { do: 'camera', shot: 'three quarter' }])
+const { image } = await studio.run({ do: 'snapshot', width: 1024, height: 1024 })   // data URL
+const { frames } = await studio.run({ do: 'frames', clip: 'walk', count: 24, fps: 12 }) // for a video
+```
+
+`studio.run({do:'help'})` lists every command; `{do:'list'}` lists the clips, poses, faces, bones and parts of the loaded character. Every result has `ok`, and an error names the valid choices. From another window or an iframe parent, send `postMessage({ studio: {…command…}, id: 1 })` and listen for `{ studio: 'result', id, result }`. With a headless browser (Playwright, Puppeteer), wait for `window.studioReady`, then call `studio.run` in the page. `{do:'step', dt}` advances time by hand so renders are repeatable.
+
+Poses and shots live in `src/studio/library.js`. A pose is either bone angles or one moment of a motion-capture clip.
