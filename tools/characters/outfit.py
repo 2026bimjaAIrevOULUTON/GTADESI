@@ -671,6 +671,68 @@ class Dress:
             low = e[e[:, 1] < e[:, 1].min() + 0.012]
             yield s, sg, low[np.argmax(low[:, 0] * sg)]
 
+    def helmet(self, o):
+        """Open-face helmet: a shell over the skull, cut level above the brows and lower at the back."""
+        B, v = self.B, self.v
+        hd = v[self.b.B.W[:, B.names.index("head")] > 0.6] if hasattr(self.b.B, "W") else v
+        top = hd[:, 1].max()
+        up = hd[hd[:, 1] > top - 0.09]
+        c = np.array([0.0, top - 0.108, (up[:, 2].min() + up[:, 2].max()) / 2])
+        r = np.array([0.104, 0.124, (up[:, 2].max() - up[:, 2].min()) / 2 + 0.022]) * o.get("scale", 1.0)
+        a, bb = np.linspace(0, 2 * np.pi, 33), np.linspace(0, np.pi * 0.62, 12)
+        A, Bt = np.meshgrid(a, bb, indexing="ij")
+        N = np.stack([np.sin(Bt) * np.sin(A), np.cos(Bt), np.sin(Bt) * np.cos(A)], -1)
+        V = c + N * r
+        front = np.clip(N[..., 2], 0, 1)
+        V[..., 1] = np.maximum(V[..., 1], c[1] + 0.035 * front - 0.045 * (1 - front))  # brow line in front, nape behind
+        g = np.arange(33 * 12).reshape(33, 12)
+        T = np.concatenate([np.stack([g[:-1, :-1], g[1:, :-1], g[1:, 1:]], -1).reshape(-1, 3), np.stack([g[:-1, :-1], g[1:, 1:], g[:-1, 1:]], -1).reshape(-1, 3)])
+        V, N = V.reshape(-1, 3), N.reshape(-1, 3)
+        f = np.cross(V[T[:, 1]] - V[T[:, 0]], V[T[:, 2]] - V[T[:, 0]])
+        if (f * N[T[:, 0]]).sum() < 0:
+            T = T[:, ::-1]
+        W = np.zeros((len(V), len(B.names)))
+        W[:, B.names.index("head")] = 1
+        m = self.b.mat("helmet", factor=(*[float((x / 255) ** 2.2) for x in o.get("color", [200, 40, 30])], 1), metal=0.0, roughness=0.3, doubleSided=True)
+        i, w = top4(W)
+        self.b.add("helmet", m, V, N, np.zeros((len(V), 2)), T, i, w)
+
+    def bag(self, o):
+        """Delivery box on the back, carried on the chest bone. Plain colour, no brand."""
+        B, v = self.B, self.v
+        K = self.b.spec.get("height", 1.65) / 1.65
+        on = np.zeros(len(v), bool)
+        on[np.unique(self.tri)] = True
+        tor = v[on & (self.arm < 0.1) & (np.abs(v[:, 0]) < 0.14) & (np.abs(v[:, 1] - 1.2 * K) < 0.12)]
+        zb = tor[:, 2].min() - 0.03
+        sx, sy, sz = o.get("size", [0.36, 0.38, 0.26])
+        c = np.array([0, 1.2 * K, zb - sz / 2])
+        V, N, T = [], [], []
+        for ax in range(3):
+            for sg in (-1, 1):
+                u, w_ = [k for k in range(3) if k != ax]
+                nrm = np.zeros(3)
+                nrm[ax] = sg
+                q = []
+                for du, dw in ((-1, -1), (1, -1), (1, 1), (-1, 1)):
+                    p = np.zeros(3)
+                    p[ax], p[u], p[w_] = sg, du, dw
+                    q.append(c + p * [sx / 2, sy / 2, sz / 2])
+                b0 = len(V)
+                V += q
+                N += [nrm] * 4
+                t = [[b0, b0 + 1, b0 + 2], [b0, b0 + 2, b0 + 3]]
+                if np.dot(np.cross(q[1] - q[0], q[2] - q[0]), nrm) < 0:
+                    t = [x[::-1] for x in t]
+                T += t
+        V, N, T = np.array(V), np.array(N), np.array(T)
+        W = np.zeros((len(V), len(B.names)))
+        W[:, B.names.index("chest")] = 1
+        m = self.material("cloth_bag", o.get("color", [210, 90, 20]), "weave", rough=0.8, sheen=0.1, normal=0.4)
+        i, w = top4(W)
+        uv = np.stack([V[:, 0] + V[:, 2], V[:, 1]], 1) * 6
+        self.b.add("bag", m, V, N, uv, T, i, w)
+
     def hoops(self, o):
         """Small gold hoops, set through the lobe."""
         m = self.b.mat("jewel", factor=(*[float((x / 255) ** 2.2) for x in o.get("color", [214, 162, 74])], 1), metal=1.0, roughness=0.24)
