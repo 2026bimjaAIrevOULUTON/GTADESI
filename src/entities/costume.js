@@ -1,5 +1,5 @@
 // Party wear added on top of a cast member: Santa's suit, hats, horns, a crown, a shawl, a coat.
-// Everything is attached to the head or torso and can be taken off again. A rigged model gets the hat and beard only.
+// Everything is attached to the head or torso and can be taken off again. A rigged model wears the suit on its bones.
 import * as THREE from 'three';
 
 const std = (color, roughness = 0.8, o = {}) => new THREE.MeshStandardMaterial({ color, roughness, ...o });
@@ -7,13 +7,21 @@ const mesh = (g, m, x = 0, y = 0, z = 0) => { const o = new THREE.Mesh(g, m); o.
 const group = (...kids) => { const g = new THREE.Group(); g.add(...kids); return g; };
 const FUR = std(0xf6f3ec, 0.95), RED = std(0xb51224, 0.7), BLACK = std(0x15151a, 0.5), BRASS = std(0xd9a93a, 0.3, { metalness: 0.85 });
 
-/** Where hats and beards go: a stand-in's head, or the head bone of a model (with a scale that undoes the bone's own). */
-function headOf(person) {
-  if (person.headRoot) return { at: person.headRoot, scale: 1, y: 0 };
-  let bone = null; person.root.traverse((o) => { if (!bone && o.isBone && /(^|[._:-])head$/i.test(o.name)) bone = o; }); if (!bone) return null;
-  person.root.updateMatrixWorld(true); return { at: bone, scale: 1 / (bone.getWorldScale(new THREE.Vector3()).x || 1), y: 0.1 };
+// A model made outside the game is found by its bone names. Everything is measured in the person's own frame and then
+// handed to the bone, so it does not matter which way a model's bones point.
+const BONES = { hips: /hips?$|pelvis$/i, spine: /spine1?$/i, chest: /chest$|spine2$/i, neck: /neck$/i, head: /(^|[._:-])head$/i, armL: /left(lower|fore)arm$/i, armR: /right(lower|fore)arm$/i, handL: /lefthand$/i, handR: /righthand$/i };
+function skeleton(person) {
+  const b = {}; person.root.updateMatrixWorld(true);
+  person.root.traverse((o) => { if (o.isBone) for (const [k, re] of Object.entries(BONES)) if (!b[k] && re.test(o.name)) b[k] = o; });
+  return { b, at: (k) => person.root.worldToLocal(b[k].getWorldPosition(new THREE.Vector3())) };
 }
-function wear(person, thing) { const h = headOf(person); if (!h) return thing; thing.scale.setScalar(h.scale); thing.position.y = h.y * h.scale; h.at.add(thing); return thing; }
+/** Puts a thing at a point of the person's frame and lets a bone carry it from then on. */
+function pin(person, bone, thing, pos) { thing.position.copy(pos); person.root.add(thing); person.root.updateMatrixWorld(true); bone.attach(thing); return thing; }
+/** Hats and beards go on a stand-in's head, or on the head bone of a model, whose head is a little larger. */
+function wear(person, thing) {
+  if (person.headRoot) { person.headRoot.add(thing); return thing; }
+  const k = skeleton(person); if (!k.b.head) return thing; thing.scale.setScalar(1.22); return pin(person, k.b.head, thing, k.at('head').add(new THREE.Vector3(0, 0.012, -0.012)));
+}
 
 export function santaHat() {
   const cone = mesh(new THREE.ConeGeometry(0.118, 0.27, 20), RED, 0, 0.19, -0.025); cone.rotation.x = -0.28;
@@ -39,6 +47,20 @@ export function santa(person) {
     on(person.torso, belly, skirt, mesh(new THREE.TorusGeometry(0.236, 0.026, 8, 30).scale(1.05, 0.88, 1).rotateX(Math.PI / 2), FUR, 0, -0.25, 0.005),
       mesh(new THREE.CylinderGeometry(0.203, 0.203, 0.052, 28).scale(1.03, 1, 0.98), BLACK, 0, 0.075, 0.02), mesh(new THREE.BoxGeometry(0.085, 0.07, 0.02), BRASS, 0, 0.075, 0.218), mesh(new THREE.TorusGeometry(0.075, 0.03, 8, 20).rotateX(Math.PI / 2), FUR, 0, 0.57, 0.005));
     for (const y of [0.17, 0.27, 0.37]) on(person.torso, mesh(new THREE.SphereGeometry(0.017, 10, 8), FUR, 0, y, y > 0.3 ? 0.172 : 0.217));
+  } else {
+    // A model: its own clothes turn red where they are separate pieces, and the coat's bulk rides on its bones.
+    const K = skeleton(person), V = (x, y, z) => new THREE.Vector3(x, y, z), put = (bone, thing, pos) => { if (K.b[bone]) { pin(person, K.b[bone], thing, pos); undo.push(() => thing.removeFromParent()); } };
+    const dye = (o, to) => { const was = o.material, m = was.clone(); m.map = null; m.color.copy(to.color); m.roughness = to.roughness; o.material = m; undo.push(() => { o.material = was; m.dispose(); }); };
+    person.root.traverse((o) => { if (!o.isSkinnedMesh) return; const n = `${o.name} ${o.material.name}`.toLowerCase(); if (/skin|hair|eye|lash|teeth|tongue|mouth|cornea/.test(n)) return; if (/boot|shoe|sole|sandal/.test(n)) dye(o, BLACK); else if (/button/.test(n)) dye(o, FUR); else if (/shirt|cuff|collar|sleeve|legging|pant|trouser|jean|kurta|jacket|top|cloth/.test(n)) dye(o, RED); });
+    if (K.b.hips) {
+      const H = K.at('hips'), side = std(0xb51224, 0.7, { side: THREE.DoubleSide });
+      put('hips', mesh(new THREE.CylinderGeometry(0.2, 0.262, 0.34, 26, 1, true).scale(1, 1, 0.8), side), H.clone().add(V(0, -0.09, 0.025)));
+      put('hips', mesh(new THREE.TorusGeometry(0.264, 0.028, 8, 30).rotateX(Math.PI / 2).scale(1, 1, 0.8), FUR), H.clone().add(V(0, -0.26, 0.025)));
+      put('hips', group(mesh(new THREE.CylinderGeometry(0.212, 0.212, 0.056, 28).scale(1, 1, 0.8), BLACK), mesh(new THREE.BoxGeometry(0.085, 0.07, 0.02), BRASS, 0, 0, 0.172)), H.clone().add(V(0, 0.085, 0.03)));
+    }
+    if (K.b.spine) put('spine', group(mesh(new THREE.SphereGeometry(0.2, 24, 18).scale(0.9, 0.98, 0.76), RED), ...[0.02, 0.1].map((y) => mesh(new THREE.SphereGeometry(0.017, 10, 8), FUR, 0, y, y > 0.05 ? 0.142 : 0.152))), K.at('spine').add(V(0, 0.12, 0.085)));
+    if (K.b.neck) put(K.b.chest ? 'chest' : 'neck', mesh(new THREE.TorusGeometry(0.082, 0.032, 8, 22).rotateX(Math.PI / 2).scale(1, 1, 0.9), FUR), K.at('neck').add(V(0, -0.035, -0.005)));
+    for (const s of ['L', 'R']) if (K.b['arm' + s] && K.b['hand' + s]) { const a = K.at('arm' + s), h = K.at('hand' + s), d = h.clone().sub(a).normalize(), ring = mesh(new THREE.TorusGeometry(0.047, 0.021, 8, 18), FUR); ring.quaternion.setFromUnitVectors(V(0, 0, 1), d); put('arm' + s, ring, h.addScaledVector(d, -0.035)); }
   }
   return { beard, foam, off() { undo.forEach((f) => f()); } };
 }
