@@ -35,3 +35,20 @@ crimeEnding(s); marriageEnding(s, { arush: 'ek_ghar', sukriti: 'ek_ghar' });
 - Jugnu is a fictional drug. Never add real instructions for making, dosing or selling anything.
 - Names, venues, companies and police units are invented. Keep them that way.
 - Character `id`s never change, even when a display name does.
+
+## Dated nights (`events.js`)
+
+An event opens on its date by the player's own clock (`eventsOn(new Date())`), and any day from a menu (`EVENTS`).
+It can be played at any point in the story, so it moves no meters and sets no story flags. It leaves a keepsake in the flat.
+
+## Daily beats (`beats.js`)
+
+A beat is a radio line, a phone message, a shop board, the weather, how busy the streets are, or an event to feature.
+`beatsFor(new Date(), file)` gives today's. `file` is an optional online file, `{ at, list }`; without it the built-in beats play.
+Beats are checked field by field, and a bad one is dropped, so an online file can never run code or add a new kind of thing.
+
+Ideas may start from the news, but only from the kind of event and the mood:
+
+- No real person, victim, suspect, case, venue, club or brand, and no article text.
+- Never tie a real place to drugs or crime.
+- A beat goes online only after the project's owner has approved it.

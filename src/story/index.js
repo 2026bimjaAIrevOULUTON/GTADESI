@@ -4,6 +4,8 @@ import { SEASONS_A } from './seasons-1-3.js';
 import { SEASONS_B } from './seasons-4-7.js';
 import { CRIME_ENDINGS, MARRIAGE_ENDINGS, FINAL_IMAGE } from './endings.js';
 
+export { EVENTS, eventsOn } from './events.js';
+export { BUILT_IN, KINDS, beatsFor, readBeat } from './beats.js';
 export { CAST, LEDGER, CRIME_ENDINGS, MARRIAGE_ENDINGS, FINAL_IMAGE };
 export const TITLE = 'Raat Ki EMI';
 export const SEASONS = [...SEASONS_A, ...SEASONS_B];
