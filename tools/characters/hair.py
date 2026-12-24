@@ -249,10 +249,12 @@ def grow(B, roots, normals, h, f, col, rng, length, lift, group):
             x[:, 0] = np.where(nk & (np.abs(x[:, 0]) < lim), side * np.minimum(lim, np.abs(x[:, 0]) + ds[:, 0] * 0.8), x[:, 0])
             # in front of the ears hair never drops below their tops: it runs back along the head, then falls behind them
             if h.get("tuck"):
-                blk = (x[:, 1] < col.ear_top) & (x[:, 2] > col.ear_back) & (pts[-1][:, 1] > f["chin"]) & (np.abs(x[:, 0]) > 0.03)
-                y = np.maximum(col.ear_top, np.minimum(pts[-1][:, 1], x[:, 1] + ds[:, 0]))
-                tuck = np.stack([pts[-1][:, 0] + side * ds[:, 0] * 0.35, y, pts[-1][:, 2] - ds[:, 0] * 0.94], 1)
-                tuck, cn2, _ = col.push(tuck, off, 1.0)
+                # the line the hair may not cross rises from the ear top towards the temple, so it sweeps back over the temple instead of dropping in front of it
+                top = col.ear_top + h.get("tuckSlope", 0.8) * np.clip(x[:, 2] - col.ear_back - 0.015, 0, 0.07)
+                blk = (x[:, 1] < top) & (x[:, 2] > col.ear_back) & (pts[-1][:, 1] > f["chin"]) & (np.abs(x[:, 0]) > 0.03)
+                y = np.maximum(top - h.get("tuckSlope", 0.8) * ds[:, 0], np.minimum(pts[-1][:, 1], x[:, 1] + ds[:, 0]))
+                tuck = np.stack([pts[-1][:, 0] + side * ds[:, 0] * h.get("tuckOut", 0.05), y, pts[-1][:, 2] - ds[:, 0] * 0.94], 1)
+                tuck, cn2, _ = col.push(tuck, off * h.get("tuckFlat", 0.3), 1.0)
                 x, cn, hit = np.where(blk[:, None], tuck, x), np.where(blk[:, None], cn2, cn), hit | blk
             else:  # hair hangs beside the face, over the ears, leaving the cheeks clear
                 lvl = (x[:, 1] >= f["chin"] + 0.02) & (x[:, 1] < f["eye"][1] + 0.045) & (x[:, 2] > f["c"][2] - 0.045)
