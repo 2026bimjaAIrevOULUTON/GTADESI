@@ -1,3 +1,4 @@
+import os
 """Garments for each character, built from the spec's "outfit" list."""
 import numpy as np
 
@@ -183,18 +184,84 @@ class Dress:
         t, p = C.clip(self.tri, s, v)
         t, p = C.subdivide(t, p)
         q = C.smooth(p, t, 30, 0.6)  # cut on the smoothed dress form, so the cloth shows a soft shape and no detail of the body
-        q = self.loose.push(q, np.full(len(q), 0.006))
-        q = C.smooth(q, t, 8, 0.5)
-        q = self.loose.push(q, np.full(len(q), 0.005))
-        q = self.skin.push(q, np.full(len(q), 0.004))
-        q = C.smooth(q, t, 2, 0.4)
+        q = self.loose.push(q, np.full(len(q), 0.014))  # well clear of the body, which is removed under it
+        q = C.smooth(q, t, 10, 0.5)
+        q = self.loose.push(q, np.full(len(q), 0.012))
+        q = C.smooth(q, t, 4, 0.5)
+        # the chest is one soft span: each level is pulled out to its convex outline, then ironed, so no small shape of the body shows
+        from scipy.spatial import ConvexHull
+        K = self.b.spec.get("height", 1.65) / 1.65
+        w = smoothstep(1.08 * K, 1.14 * K, q[:, 1]) * smoothstep(1.37 * K, 1.32 * K, q[:, 1]) * smoothstep(-0.03, 0.02, q[:, 2])
+        _, wid = np.unique(np.round(q / 2e-5).astype(np.int64), axis=0, return_inverse=True)  # seams in the base mesh are not edges of the garment
+        wid = wid.ravel()
+        e = np.sort(wid[np.concatenate([t[:, [0, 1]], t[:, [1, 2]], t[:, [2, 0]]])], 1)
+        ue, cnt = np.unique(e, axis=0, return_counts=True)
+        onb = np.isin(wid, np.unique(ue[cnt == 1]))
+        w[onb] = 0  # the cut edges stay where they are
+        L = C.lap(t, len(q))
+        from scipy.spatial import cKDTree
+        bd = cKDTree(q[onb]).query(q)[0]
+        w = w * smoothstep(0.02, 0.055, bd)
+        edge = np.ones(len(q))
+        edge[onb] = 0
+        for _ in range(8):
+            edge = np.minimum(edge, L @ edge)
+        for _ in range(3):
+            w = np.minimum(w, L @ w + 0.0)
+        for rep in range(2):
+            bins = np.round(q[:, 1] / 0.006).astype(int)
+            for bb in np.unique(bins[w > 0]):
+                i = np.where(bins == bb)[0]
+                if len(i) < 8:
+                    continue
+                P = q[i][:, [0, 2]]
+                c = P.mean(0)
+                try:
+                    H = P[ConvexHull(P).vertices]
+                except Exception:
+                    continue
+                d = P - c
+                r = np.linalg.norm(d, axis=1)
+                u = d / np.maximum(r, 1e-9)[:, None]
+                A, Bv = H, np.roll(H, -1, 0) - H
+                # distance along each ray to the hull outline
+                rh = r.copy()
+                for a0, b0 in zip(A, Bv):
+                    den = u[:, 0] * b0[1] - u[:, 1] * b0[0]
+                    ok = np.abs(den) > 1e-12
+                    tt = np.where(ok, ((a0[0] - c[0]) * b0[1] - (a0[1] - c[1]) * b0[0]) / np.where(ok, den, 1), -1)
+                    ss = np.where(ok, ((a0[0] - c[0]) * u[:, 1] - (a0[1] - c[1]) * u[:, 0]) / np.where(ok, den, 1), -1)
+                    hit = (tt > 0) & (ss >= -1e-6) & (ss <= 1 + 1e-6)
+                    rh = np.where(hit, np.maximum(rh, tt), rh)
+                P2 = c + u * (r + (rh - r) * w[i])[:, None]
+                q[i, 0], q[i, 2] = P2[:, 0], P2[:, 1]
+            # a wide blur of the depth, so the front is one rounded span with no peak
+            from scipy.spatial import cKDTree
+            fr = np.where(w > 0)[0]
+            pts = q[fr][:, :2]
+            nb = cKDTree(q[q[:, 2] > 0][:, :2])
+            zz = q[q[:, 2] > 0][:, 2]
+            dd, ii = nb.query(pts, k=min(400, len(zz)), distance_upper_bound=0.09)
+            ok = np.isfinite(dd)
+            g = np.exp(-0.5 * (dd / 0.03) ** 2) * ok
+            zs = (g * zz[np.where(ok, ii, 0)]).sum(1) / np.maximum(g.sum(1), 1e-9)
+            q[fr, 2] += (zs - q[fr, 2]) * w[fr]
+            for _ in range(20):
+                q += (w * 0.5)[:, None] * (L @ q - q)
+        q += R.vertex_normals(q, t) * (0.006 * w)[:, None]
+        near = bd < 0.05  # by the armholes and neck the skin is still there underneath: stay outside it
+        if near.any():
+            q[near] = self.skin.push(q[near], np.full(int(near.sum()), 0.004))
         n = R.vertex_normals(q, t)
         yy = q[:, 1]
         q += n * (0.0012 * smoothstep(lo + 0.03, lo + 0.027, yy))[:, None]
         col = np.ones((len(q), 3)) * (1 - 0.3 * np.exp(-((yy - (lo + 0.0285)) / 0.0016) ** 2))[:, None]
         m = self.material("cloth_top", o["color"], "knit", rough=0.8, sheen=0.4, normal=0.35)
         self.emit("top", m, q, t, C.tangent_uv(q, 0.08), color=col, collide=True)
-        self.b.covered |= s > 0.012
+        cov = s > np.where((y > lo + 0.03) & (y < 1.3 * (self.b.spec.get("height", 1.65) / 1.65)) & (z > 0), 0.005, 0.012)  # on the chest the skin goes almost to the armhole, so none of it can show through the cloth
+        from scipy.spatial import cKDTree as _T
+        dd, _ = _T(v[cov]).query(v, distance_upper_bound=1e-4)
+        self.b.covered |= cov | (np.isfinite(dd) & (s > 0.004))  # the base mesh has doubled vertices along its seams
 
     def shirt(self, o):
         """Shirt with real folds. open: worn open at the front."""
@@ -409,15 +476,18 @@ class Dress:
             Rr[1:-1] = (Rr[:-2] + 2 * Rr[1:-1] + Rr[2:]) / 4
         d = (wh - ys)[:, None]
         front = np.exp(-((np.where(th > np.pi, th - 2 * np.pi, th) + 0.12) / 0.42) ** 2)[None]
-        Rr = Rr + 0.035 * smoothstep(0.45 * K, 0.95 * K, d) + front * (0.016 * np.sin(th * 26)[None] + 0.02) * smoothstep(0.04, 0.35, d)
+        Rr = Rr + o.get("flare", 0.035) * smoothstep(0.45 * K, 0.95 * K, d) + o.get("aline", 0.0) * d + front * (0.016 * np.sin(th * 26)[None] + 0.02) * smoothstep(0.04, 0.35, d) * o.get("pleats", 1.0)
         Rr = Rr + 0.004 * np.sin(th * 9 + 1.3)[None] * smoothstep(0.1, 0.6, d)
         V = np.stack([ray[None, :, 0] * Rr, np.repeat(ys[:, None], na, 1), cz + ray[None, :, 1] * Rr], -1)
         nr = len(ys)
         g = np.arange(nr * na).reshape(nr, na)
         g2 = np.roll(g, -1, 1)
         quads = lambda a, b: np.concatenate([np.stack([g[a:b - 1], g2[a:b - 1], g2[a + 1:b]], -1).reshape(-1, 3), np.stack([g[a:b - 1], g2[a + 1:b], g[a + 1:b]], -1).reshape(-1, 3)])
-        nb = int(np.searchsorted(-ys, -(hem + 0.085)))  # rings from here down are the border
+        band = o.get("band", 0.085)
+        nb = int(np.searchsorted(-ys, -(hem + band))) if band else nr - 1  # rings from here down are the border
         P = V.reshape(-1, 3)
+        if o.get("follow"):
+            P = self.clear(P, margin=0.004, it=3)
         uv = np.stack([np.tile(th / (2 * np.pi) * 12, nr), np.repeat(ys, na) * 9], 1)
         W = self.skin.weights(P, blur=quads(0, nr))
         # below the hips the wrap is one tube: it follows both legs, blended across the middle, so a stride never splits it
@@ -426,17 +496,27 @@ class Dress:
         kn, hp = J(B, "leftLowerLeg")[1], J(B, "leftUpperLeg")[1]
         sl = smoothstep(-0.11, 0.11, P[:, 0])
         low = smoothstep(kn + 0.09, kn - 0.09, P[:, 1])
-        hip = smoothstep(hp - 0.22, hp - 0.02, P[:, 1])
+        hip = smoothstep(hp - o.get("hipband", 0.22), hp - 0.02, P[:, 1])
         W2[:, ix["hips"]] = hip
         for sd, k in (("left", sl), ("right", 1 - sl)):
             W2[:, ix[f"{sd}UpperLeg"]] = (1 - hip) * (1 - low) * k
             W2[:, ix[f"{sd}LowerLeg"]] = (1 - hip) * low * k
+        if o.get("follow"):  # a skirt worn under a top: its waist moves with the torso, so the two never part when she leans
+            W0 = W.copy()
+            for i2, nm in enumerate(B.names):
+                if "Arm" in nm or "Hand" in nm or "Shoulder" in nm or any(f in nm for f in ("Thumb", "Index", "Middle", "Ring", "Little")):
+                    W0[:, i2] = 0
+            W0 /= np.maximum(W0.sum(1, keepdims=True), 1e-9)
+            k2 = smoothstep(hp + 0.0, hp + 0.08, P[:, 1])[:, None]
+            W2 = W2 * (1 - k2) + W0 * k2
         W = W2  # nothing from the arms, which hang beside the waist in the rest pose
-        for name, mat, a, b in (("sari", m, 0, nb + 1), ("sari_border", mb, nb, nr)):
+        for name, mat, a, b in ((("sari", m, 0, nb + 1), ("sari_border", mb, nb, nr)) if band else (("sari", m, 0, nr),)):
             used = g[a:b].ravel()
             T = quads(a, b) - used[0]
             self.emit(name, mat, P[used], T, uv[used], W=W[used], thick=0, collide=True)
-        self.b.covered |= (v[:, 1] < wh - 0.055) & (v[:, 1] > 0.15) & (self.arm < 0.3)
+        self.b.covered |= (v[:, 1] < wh - 0.055) & (v[:, 1] > max(0.15, hem + 0.06)) & (self.arm < 0.3)
+        if not o.get("pallu", True):  # a plain skirt
+            return
         # pallu: from the right hip across the chest, over the left shoulder, down the back
         sh = J(B, "leftUpperArm")
         tor = v[on & (self.arm < 0.1) & (np.abs(v[:, 0]) < 0.16)]
