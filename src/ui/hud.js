@@ -99,7 +99,7 @@ export class Menu {
   items() {
     const s = this.s, onoff = (v) => (v ? 'On' : 'Off');
     if (this.page === 'settings') return [
-      ['Graphics', ['Low', 'Medium', 'High'][s.quality], (d) => { s.quality = (s.quality + d + 3) % 3; this.on.settings('quality'); }],
+      ['Graphics', ['Low', 'Medium', 'High', 'Ultra'][s.quality] || 'High', (d) => { s.quality = (s.quality + d + 4) % 4; this.on.settings('quality'); }],
       ['Sound volume', Math.round(s.volume * 100) + '%', (d) => { s.volume = Math.max(0, Math.min(1, +(s.volume + d * 0.1).toFixed(1))); this.on.settings(); }],
       ['Controller vibration', onoff(s.vibration), () => { s.vibration = !s.vibration; this.on.settings(); if (s.vibration) this.on.rumble(); }],
       ['Camera speed', s.sensitivity.toFixed(1) + '×', (d) => { s.sensitivity = Math.max(0.4, Math.min(2, +(s.sensitivity + d * 0.2).toFixed(1))); this.on.settings(); }],
