@@ -4857,13 +4857,13 @@ void RE_Direct_Skin( const in IncidentLight directLight, const in vec3 geometryP
   vec3 irr = dotNL * directLight.color;
   // two specular lobes: broad skin sheen plus a tighter oily one
   PhysicalMaterial oil = material;
-  oil.roughness = max( material.roughness * 0.75, 0.2 );
+  oil.roughness = max( material.roughness * 0.6, 0.2 );
   vec3 s1 = BRDF_GGX( directLight.direction, geometryViewDir, geometryNormal, material );
   vec3 s2 = BRDF_GGX( directLight.direction, geometryViewDir, geometryNormal, oil );
-  reflectedLight.directSpecular += irr * mix( s1, s2, 0.2 );
+  reflectedLight.directSpecular += irr * mix( s1, s2, 0.3 );
   reflectedLight.directDiffuse += soft * directLight.color * BRDF_Lambert( material.diffuseColor );
 }
-`;function DT(r,{scatter:e=.34,tint:t=[1,.5,.36]}={}){let n=new Kt({name:r.name,map:r.map,normalMap:r.normalMap,roughnessMap:r.roughnessMap,aoMap:r.aoMap,roughness:1,metalness:0,ior:1.4,specularIntensity:.6,sheen:.18,sheenRoughness:.45,sheenColor:new fe(1,.72,.6)});return n.normalScale.set(.75,.75),n.map&&(n.map.anisotropy=8),n.onBeforeCompile=i=>{i.uniforms.uScatter={value:e},i.uniforms.uScatterTint={value:new D(...t)},i.uniforms.uPore={value:1},i.fragmentShader=i.fragmentShader.replace("#include <common>",`#include <common>
+`;function DT(r,{scatter:e=.34,tint:t=[1,.5,.36]}={}){let n=new Kt({name:r.name,map:r.map,normalMap:r.normalMap,roughnessMap:r.roughnessMap,aoMap:r.aoMap,roughness:1,metalness:0,ior:1.4,specularIntensity:.75,sheen:.18,sheenRoughness:.45,sheenColor:new fe(1,.72,.6)});return n.normalScale.set(.75,.75),n.map&&(n.map.anisotropy=8),n.onBeforeCompile=i=>{i.uniforms.uScatter={value:e},i.uniforms.uScatterTint={value:new D(...t)},i.uniforms.uPore={value:1},i.fragmentShader=i.fragmentShader.replace("#include <common>",`#include <common>
 ${PT}`).replace("#include <lights_physical_pars_fragment>",`#include <lights_physical_pars_fragment>
 ${LT}
 #undef RE_Direct
