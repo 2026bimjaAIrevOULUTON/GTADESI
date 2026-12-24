@@ -57,6 +57,17 @@ Sounds, music, names, signs, interface, vehicles, buildings and most textures in
 
 | Model | Asset | Author | Source | Page | Licence |
 |---|---|---|---|---|---|
+| potted-plant-b | Potted Plant 02 | Rico Cilliers | Poly Haven | https://polyhaven.com/a/potted_plant_02 | CC0 1.0 |
+| dustbin | Metal Trash Can | GurJas Studios | Poly Haven | https://polyhaven.com/a/metal_trash_can | CC0 1.0 |
+| plastic-chair | Plastic Monobloc Chair 01 | Kuutti Siitonen | Poly Haven | https://polyhaven.com/a/plastic_monobloc_chair_01 | CC0 1.0 |
+| ac-outdoor-unit | Exterior Aircon Unit | Monsta3D | Poly Haven | https://polyhaven.com/a/exterior_aircon_unit | CC0 1.0 |
+| trash-bag | Trashbag | Benny Weimer | Poly Haven | https://polyhaven.com/a/trashbag | CC0 1.0 |
+| cardboard-box | Cardboard Box 01 | Rahul Chaudhary | Poly Haven | https://polyhaven.com/a/cardboard_box_01 | CC0 1.0 |
+| sofa-large | Sofa 03 | Fran Calvente | Poly Haven | https://polyhaven.com/a/sofa_03 | CC0 1.0 |
+| coffee-table | Modern Coffee Table 01 | Amin | Poly Haven | https://polyhaven.com/a/modern_coffee_table_01 | CC0 1.0 |
+| dining-table | Dining Table | Aron Łyczek | Poly Haven | https://polyhaven.com/a/dining_table | CC0 1.0 |
+| dining-chair | Painted Wooden Chair 01 | Kuutti Siitonen | Poly Haven | https://polyhaven.com/a/painted_wooden_chair_01 | CC0 1.0 |
+| cushion | Throw Pillows 01 | Serhii Khromov | Poly Haven | https://polyhaven.com/a/throw_pillows_01 | CC0 1.0 |
 
 ## Characters
 
