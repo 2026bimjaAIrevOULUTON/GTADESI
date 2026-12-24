@@ -65,7 +65,7 @@ async function boot() {
   if (Object.keys(photos).length) { const old = view.uniforms.uGround.value; view.uniforms.uGround.value = photoGround(old, photos, { 0: 'asphalt-plain', 1: 'pavers-interlock', 2: 'dirt', 3: 'grass-patchy', 6: 'concrete-floor' }, Q.detail > 1 ? 1024 : 512); old.dispose(); }
   while (view.update(world.spawn.x, world.spawn.z) > 0) { /* build everything round the start before the first frame */ }
   const boards = buildBoards(world); scene.add(boards.group);
-  const dressing = buildDressing(world, boards.boards, [0, 0.6, 1, 1.3][settings.quality] ?? 1); scene.add(dressing);
+  const dressing = buildDressing(world, boards.boards, [0, 0.6, 1, 1.3][settings.quality] ?? 1, tex.props); scene.add(dressing);
   const air = createAir(scene, { halos: Q.detail ? 40 : 0, motes: [0, 160, 260][Q.detail] });
   const towerView = buildTower(world.tower, tex, uniforms, Q.detail); scene.add(towerView.group);
   const sky = new Sky(scene, renderer);
