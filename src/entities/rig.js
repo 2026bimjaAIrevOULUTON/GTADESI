@@ -53,7 +53,8 @@ function makePack(id, gltf, data) {
     const want = data.clips?.[state] ? [String(data.clips[state]).toLowerCase()] : names;
     clips[state] = gltf.animations.find((c) => want.includes(c.name.toLowerCase())) || gltf.animations.find((c) => want.some((n) => c.name.toLowerCase().includes(n))) || null;
   }
-  scene.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; } });
+  // Hair cards and skin pick up too much sky as a white sheen, so characters take less of the reflected light than hard surfaces do.
+  scene.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; for (const m of [].concat(o.material)) if ('envMapIntensity' in m) { const hair = m.transparent || m.alphaTest > 0; m.envMapIntensity = hair ? 0.15 : 0.45; if (hair) { m.roughness = Math.max(m.roughness ?? 1, 0.9); m.metalness = 0; if ('specularIntensity' in m) m.specularIntensity = 0.15; if ('sheen' in m) m.sheen = 0; } } } });
   return { id, scene, clips, height: data.height || tall, scale: (data.height || tall) / tall, lift: -box.min.y, name: data.name || id };
 }
 
