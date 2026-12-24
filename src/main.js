@@ -1,0 +1,258 @@
+import * as THREE from 'three';
+import { THEME } from './theme.js';
+import { Input } from './core/input.js';
+import { Audio } from './core/audio.js';
+import { createPost, LOOKS } from './core/post.js';
+import { clamp, damp, lerp, lerpAngle, wrapAngle, rng } from './core/math.js';
+import { createWorld } from './world/index.js';
+import { makeTextures } from './world/textures.js';
+import { buildCity } from './world/city.js';
+import { Sky } from './world/sky.js';
+import { Player } from './entities/player.js';
+import { Traffic } from './entities/traffic.js';
+import { collideVehicles } from './entities/vehicle.js';
+import { Hud, Menu } from './ui/hud.js';
+
+const TEST = /[?&#]test/.test(location.href);
+const SAVE_KEY = 'gtadesi.save.v1';
+const QUALITY = [
+  { ratio: 0.8, shadow: 1024, bloom: false, cars: 14, peds: 14, parkedSkip: 3, lamps: 2 },
+  { ratio: 1, shadow: 2048, bloom: true, cars: 22, peds: 24, parkedSkip: 2, lamps: 4 },
+  { ratio: 1.5, shadow: 4096, bloom: true, cars: 28, peds: 34, parkedSkip: 1, lamps: 6 },
+];
+const store = {
+  load() { try { return JSON.parse(localStorage.getItem(SAVE_KEY)) || {}; } catch { return {}; } },
+  save(d) { try { localStorage.setItem(SAVE_KEY, JSON.stringify(d)); } catch { /* private mode: play without saving */ } },
+};
+
+async function boot() {
+  const saved = store.load();
+  const settings = { quality: 1, volume: 0.8, vibration: true, sensitivity: 1, invertY: false, ...(saved.settings || {}) };
+  const Q = QUALITY[settings.quality];
+  const canvas = document.getElementById('game');
+  let renderer;
+  try { renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', stencil: false }); }
+  catch { document.getElementById('boot').innerHTML = '<b>This browser could not start 3D graphics.</b><br>Try a current version of Chrome, Edge, Firefox or Safari, and switch on hardware acceleration in its settings.'; return; }
+  renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.info.autoReset = false;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.outputColorSpace = THREE.SRGBColorSpace;
+
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(60, 1, 0.15, 900);
+  const world = createWorld(THEME), tex = await makeTextures(THEME);
+  const uniforms = { night: { value: 0 } };
+  const city = buildCity(world.layout, tex, THEME, uniforms); scene.add(city.root);
+  const sky = new Sky(scene, renderer);
+  const player = new Player(THEME, world); scene.add(player.group);
+  const traffic = new Traffic(scene, world, THEME, tex, Q);
+  const input = new Input(canvas), audio = new Audio(), hud = new Hud(THEME, world);
+  const post = createPost(renderer, scene, camera);
+  const R = rng(Date.now() & 0xffff);
+
+  // A few real lights that hop to whichever street lamps are nearest, plus the player's headlights.
+  const lampLights = Array.from({ length: QUALITY[2].lamps }, () => { const l = new THREE.PointLight(0xffb469, 0, 26, 1.5); scene.add(l); return l; });
+  const headlight = new THREE.SpotLight(0xfff1d6, 0, 70, 0.55, 0.7, 1.2); scene.add(headlight, headlight.target);
+
+  // ---------- state ----------
+  const state = { time: 0, hour: saved.hour ?? THEME.startHour, cash: saved.cash ?? 0, paused: true, started: false, camYaw: world.spawn.h, camPitch: 0.16, camDist: 0, camMode: 0, lookIdle: 9, fps: 60, ratio: Q.ratio, runs: saved.runs ?? 0 };
+  player.place(saved.x ?? world.spawn.x, saved.z ?? world.spawn.z, world.spawn.h);
+  // A car waiting at the kerb next to the start point.
+  const starter = traffic.spawn('sedan', world.spawn.car.x, world.spawn.car.z, world.spawn.car.h); starter.parked = true;
+
+  // ---------- errands: something to do until the story arrives ----------
+  const spots = world.layout.stalls.map((s) => ({ x: s.x + Math.sin(s.r) * 2.3, z: s.z + Math.cos(s.r) * 2.3 })).filter((s) => world.collide(s.x, s.z, 0.5).length === 0);
+  const marker = new THREE.Group();
+  const ringMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(3, 1.6, 0.2), toneMapped: false, transparent: true, opacity: 0.9 });
+  const beamMat = new THREE.MeshBasicMaterial({ color: 0xffa51f, transparent: true, opacity: 0.16, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false });
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(1.5, 0.06, 6, 40).rotateX(Math.PI / 2), ringMat); ring.position.y = 0.12;
+  const beamMesh = new THREE.Mesh(new THREE.CylinderGeometry(1.2, 1.5, 26, 24, 1, true).translate(0, 13, 0), beamMat);
+  marker.add(ring, beamMesh); scene.add(marker);
+  const errand = { stage: 0, spot: null, from: null, pay: 0 };
+  const setMarker = (s, drop) => { errand.spot = s; marker.position.set(s.x, world.groundAt(s.x, s.z), s.z); ringMat.color.setRGB(drop ? 0.2 : 3, drop ? 2.6 : 1.6, drop ? 2.4 : 0.2); beamMat.color.set(drop ? 0x19d3c5 : 0xffa51f); };
+  const nextErrand = () => {
+    let s; do { s = R.pick(spots); } while (Math.hypot(s.x - player.x, s.z - player.z) < 60);
+    errand.stage = 0; setMarker(s, false);
+  };
+  nextErrand();
+
+  // ---------- menus ----------
+  const applySettings = (what) => {
+    input.vibration = settings.vibration; input.sensitivity = settings.sensitivity; input.invertY = settings.invertY; audio.setVolume(settings.volume);
+    const q = QUALITY[settings.quality]; state.ratio = q.ratio; sky.setShadowSize(q.shadow); post.bloom.enabled = q.bloom; resize();
+    if (what === 'quality') hud.toast('Traffic and crowd size change the next time you open the game.');
+    persist();
+  };
+  const persist = () => store.save({ settings, cash: state.cash, hour: state.hour, runs: state.runs, x: player.vehicle ? player.vehicle.x : player.x, z: player.vehicle ? player.vehicle.z : player.z });
+  const resume = () => { state.paused = false; state.started = true; menu.hide(); audio.start(); audio.suspend(false); input.lockPointer(); document.body.classList.add('playing'); };
+  const pause = () => { if (!state.started) return; state.paused = true; menu.show('pause'); audio.suspend(true); input.unlockPointer(); document.body.classList.remove('playing'); persist(); };
+  const menu = new Menu(THEME, settings, {
+    play: () => { resume(); hud.toast(`Walk to the car, or follow the orange beam for a delivery run.`); },
+    resume, settings: applySettings, tick: () => audio.tick(), rumble: () => input.rumble(0.6, 0.6, 180),
+    reset: () => { if (player.vehicle) player.exit(scene); player.place(world.spawn.x, world.spawn.z, world.spawn.h); resume(); },
+  });
+  input.onDeviceChange = (pad) => hud.setPad(pad);
+  input.onPad = (on, id) => {
+    const name = /dualsense|0ce6|0df2/i.test(id) ? 'DualSense' : /dualshock|09cc|05c4|wireless controller/i.test(id) ? 'PlayStation controller' : /xbox|xinput/i.test(id) ? 'Xbox controller' : 'Game controller';
+    menu.setPadName(on ? name : null); hud.toast(on ? `${name} connected` : 'Controller disconnected', on ? 'good' : '');
+    if (on) audio.chime(true); else if (state.started && !state.paused) pause();
+  };
+  document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement && !input.usingPad && state.started && !state.paused && !TEST) pause(); });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
+  canvas.addEventListener('click', () => { if (!state.paused) input.lockPointer(); });
+  addEventListener('beforeunload', persist);
+
+  function resize() {
+    const w = innerWidth, h = innerHeight, ratio = Math.min(devicePixelRatio || 1, 2) * state.ratio;
+    renderer.setPixelRatio(ratio); renderer.setSize(w, h, false); post.resize(w, h, ratio);
+    camera.aspect = w / h; camera.updateProjectionMatrix();
+  }
+  addEventListener('resize', resize);
+
+  // ---------- simulation ----------
+  const nearest = () => { let best = null, bd = 4 ** 2; for (const v of traffic.vehicles) { if (v.ai) continue; const d = (v.x - player.x) ** 2 + (v.z - player.z) ** 2; if (d < bd) { bd = d; best = v; } } return best; };
+  traffic.onPedHit = (v, sp) => { if (v.driver) { audio.crash(sp * 0.6); input.rumble(0.7, 0.9, 200); } };
+  let stepAcc = 0, lampTick = 0, saveTick = 0, slowFrames = 0, override = null;
+
+  function simulate(dt, a, hit) {
+    state.time += dt; state.hour = (state.hour + (dt * THEME.minutesPerSecond) / 60) % 24;
+    if (hit.time) { state.hour = (state.hour + 3) % 24; hud.toast('Three hours later'); }
+    const v = player.vehicle;
+    if (hit.use) {
+      if (v) { if (v.speed < 3) { if (player.exit(scene)) audio.door(); else hud.toast('No room to get out here'); } else hud.toast('Slow down to get out'); }
+      else { const n = nearest(); if (n) { player.enter(n); n.parked = false; audio.door(); state.lookIdle = 9; } }
+    }
+    if (hit.radio && player.vehicle) audio.toggleRadio();
+    if (hit.camera) state.camMode = (state.camMode + 1) % 3;
+    if (hit.look) { post.look = (post.look + 1) % LOOKS.length; hud.toast(`Look: ${LOOKS[post.look]}`); }
+
+    if (player.vehicle) { const c = player.vehicle; c.throttle = a.throttle; c.brake = a.brake; c.steer = a.steer; c.handbrake = a.handbrake; c.lights = sky.night > 0.35; }
+    player.step(dt, a, hit, state.camYaw);
+    traffic.update(dt, state.time, player.vehicle || player, sky.night);
+    for (const c of traffic.vehicles) c.step(dt, world);
+    collideVehicles(traffic.vehicles);
+    // Cars push a player on foot aside.
+    if (!player.vehicle) for (const c of traffic.vehicles) {
+      if (Math.abs(c.x - player.x) + Math.abs(c.z - player.z) > 8) continue;
+      for (const off of c.probes) { const cx = c.x + Math.sin(c.h) * off, cz = c.z + Math.cos(c.h) * off, dx = player.x - cx, dz = player.z - cz, d = Math.hypot(dx, dz), min = c.radius + 0.3; if (d < min && d > 1e-3) player.push(dx / d, dz / d, min - d); }
+    }
+    if (player.vehicle) { player.x = player.vehicle.x; player.z = player.vehicle.z; player.y = player.vehicle.y; player.h = player.vehicle.h; }
+
+    // Errand: reach the beam, then carry the parcel to the next one.
+    const s = errand.spot, speed = player.vehicle ? player.vehicle.speed : player.speed;
+    if (s && Math.hypot(s.x - player.x, s.z - player.z) < 3.4 && speed < 5) {
+      if (errand.stage === 0) {
+        let t; do { t = R.pick(spots); } while (Math.hypot(t.x - s.x, t.z - s.z) < 110);
+        errand.pay = Math.round(Math.hypot(t.x - s.x, t.z - s.z) * 1.5 / 10) * 10 + 60; errand.stage = 1; setMarker(t, true);
+        audio.chime(true); input.rumble(0.3, 0.5, 120); hud.toast('Parcel picked up. Take it to the teal beam.');
+      } else {
+        state.cash += errand.pay; state.runs++; audio.chime(true); input.rumble(0.5, 0.8, 250); hud.toast(`Delivered. ${THEME.currency}${errand.pay} earned.`, 'good'); nextErrand(); persist();
+      }
+    }
+  }
+
+  const camPos = new THREE.Vector3(), camTarget = new THREE.Vector3(), dir = new THREE.Vector3(), tmp = new THREE.Vector3();
+  function updateCamera(dt, a) {
+    const v = player.vehicle, moved = Math.abs(a.lookX) + Math.abs(a.lookDX) + Math.abs(a.lookY) + Math.abs(a.lookDY) > 0.002;
+    state.camYaw = wrapAngle(state.camYaw - a.lookX * dt - a.lookDX);
+    state.camPitch = clamp(state.camPitch + a.lookY * dt + a.lookDY, -0.35, 1.1);
+    state.lookIdle = moved ? 0 : state.lookIdle + dt;
+    let dist, height, fov = 58, yaw = state.camYaw;
+    if (v) {
+      const big = v.T.len > 6 ? 2 : 1, sp = v.speed;
+      // Swing back behind the car when the player leaves the camera alone.
+      if (state.lookIdle > 1.2 && sp > 1.5) { const back = v.forward < -1 ? v.h + Math.PI : Math.atan2(v.vx * 0.5 + Math.sin(v.h) * sp, v.vz * 0.5 + Math.cos(v.h) * sp); state.camYaw = lerpAngle(state.camYaw, back, damp(2.6, dt)); state.camPitch += (0.2 - state.camPitch) * damp(1.5, dt); }
+      yaw = a.lookBack ? v.h + Math.PI : state.camYaw;
+      dist = ([5.6, 8.2, 3.9][state.camMode] + sp * 0.035) * big; height = [1.35, 1.7, 1.15][state.camMode] * (big > 1 ? 2 : v.T.h / 1.5);
+      fov = 58 + clamp(sp / 45, 0, 1) * 20;
+      camTarget.set(v.x, v.y + height, v.z);
+    } else {
+      dist = [3.5, 5.2, 2.4][state.camMode]; camTarget.set(player.x, player.y + 1.52, player.z);
+      camTarget.x += Math.cos(yaw) * -0.32; camTarget.z -= Math.sin(yaw) * -0.32; // look over the right shoulder
+    }
+    dir.set(-Math.sin(yaw) * Math.cos(state.camPitch), Math.sin(state.camPitch), -Math.cos(yaw) * Math.cos(state.camPitch));
+    const free = world.raycast(camTarget, dir, dist);
+    state.camDist = free < state.camDist ? free : lerp(state.camDist, free, damp(5, dt));
+    camPos.copy(camTarget).addScaledVector(dir, Math.max(0.5, state.camDist - 0.15));
+    camPos.y = Math.max(camPos.y, world.groundAt(camPos.x, camPos.z) + 0.25);
+    camera.position.copy(camPos); camera.lookAt(camTarget);
+    if (Math.abs(camera.fov - fov) > 0.05) { camera.fov += (fov - camera.fov) * damp(4, dt); camera.updateProjectionMatrix(); }
+  }
+
+  function updateLights(dt) {
+    const night = sky.night; uniforms.night.value = night;
+    renderer.toneMappingExposure = lerp(1.0, 1.0, night);
+    lampTick -= dt;
+    if (lampTick <= 0) {
+      lampTick = 0.25; const n = QUALITY[settings.quality].lamps, f = tmp.set(player.x + Math.sin(state.camYaw) * 8, 0, player.z + Math.cos(state.camYaw) * 8);
+      const near = city.lampPts.map((p) => [(p.x - f.x) ** 2 + (p.z - f.z) ** 2, p]).sort((p, q) => p[0] - q[0]);
+      lampLights.forEach((l, i) => { if (i < n && night > 0.05) { l.position.copy(near[i][1]); l.intensity = night * 34; l.visible = true; } else l.visible = false; });
+    }
+    const v = player.vehicle;
+    if (v && v.lights) { headlight.visible = true; headlight.intensity = 520; headlight.position.set(v.x + Math.sin(v.h) * (v.T.len / 2), v.y + 0.75, v.z + Math.cos(v.h) * (v.T.len / 2)); headlight.target.position.set(v.x + Math.sin(v.h) * 30, 0, v.z + Math.cos(v.h) * 30); }
+    else headlight.visible = false;
+    ring.rotation.y += dt * 0.8; marker.scale.y = 1; beamMat.opacity = 0.13 + 0.05 * Math.sin(state.time * 3);
+  }
+
+  function updateHud(a) {
+    const v = player.vehicle, near = !v && nearest();
+    const prompts = v ? [['use', 'Get out'], ['handbrake', 'Handbrake'], ['horn', 'Horn'], ['radio', 'Radio']] : [...(near ? [['use', `Drive the ${near.T.name.toLowerCase()}`]] : []), ['run', 'Run'], ['jump', 'Jump']];
+    const d = errand.spot ? Math.round(Math.hypot(errand.spot.x - player.x, errand.spot.z - player.z)) : 0;
+    hud.update({
+      street: world.streetName(player.x, player.z), hour: state.hour, cash: state.cash, driving: !!v, kmh: v ? v.speed * 3.6 : 0, rev: v ? clamp(Math.abs(v.forward) / v.T.top, 0, 1) : 0,
+      car: v ? v.T.name : '', radio: audio.radioOn ? ['Raat FM', 'Bijli Beats'][audio.station] : '', prompts, player,
+      task: errand.stage === 0 ? `Delivery run: collect the parcel · ${d} m` : `Deliver the parcel · ${d} m · ${THEME.currency}${errand.pay}`,
+      blips: errand.spot ? [{ x: errand.spot.x, z: errand.spot.z, color: errand.stage ? '#19d3c5' : '#ffa51f' }] : [],
+    });
+  }
+
+  function frame(dt, render = true) {
+    const a = input.poll(), hit = input.hit;
+    if (override) Object.assign(a, override.a), Object.assign(hit, override.hit || {});
+    if (menu.open) menu.input(hit);
+    else if (hit.pause) pause();
+    if (!state.paused) {
+      stepAcc = Math.min(stepAcc + dt, 0.1);
+      let first = true;
+      while (stepAcc >= 1 / 60) { simulate(1 / 60, a, first ? hit : {}); first = false; stepAcc -= 1 / 60; }
+      const v = player.vehicle;
+      if (v && v.impact > 1.2) { audio.crash(v.impact); input.rumble(clamp(v.impact / 12, 0.2, 1), clamp(v.impact / 9, 0.2, 1), 120 + v.impact * 14); }
+      for (const c of traffic.vehicles) { if (c !== v && c.impact > 2.5 && (c.x - player.x) ** 2 + (c.z - player.z) ** 2 < 900) audio.crash(c.impact * 0.5); c.impact = 0; }
+      if (v && v.slip > 0.5 && v.speed > 6) input.rumble(0.25, 0, 60);
+      if (player.stepSound) audio.step(player.speed > 3);
+      const honk = traffic.vehicles.some((c) => c.ai?.honk && (c.x - player.x) ** 2 + (c.z - player.z) ** 2 < 1600);
+      audio.update({ driving: !!v, rev: v ? Math.abs(v.forward) / v.T.top : 0, throttle: v ? v.throttle : 0, speed: v ? v.speed : 0, slip: v ? v.slip : 0, horn: (v && a.horn) || honk, night: sky.night });
+      updateCamera(dt, a); updateHud(a);
+      saveTick += dt; if (saveTick > 20) { saveTick = 0; persist(); }
+    } else if (!state.started) {
+      // Slow fly-round behind the title.
+      const t = performance.now() / 1000 * 0.05; camera.position.set(Math.sin(t) * 95, 34 + Math.sin(t * 2) * 6, Math.cos(t) * 95 - 40); camera.lookAt(0, 14, -30);
+      state.time += dt; traffic.update(dt, state.time, player, sky.night); for (const c of traffic.vehicles) c.step(dt, world); collideVehicles(traffic.vehicles);
+      player.person.animate(dt, 0, 'ground');
+    }
+    sky.update(state.hour, state.time, state.started ? player : camera.position);
+    city.update(state.time, sky.night, dt); updateLights(dt);
+    if (render) { renderer.info.reset(); post.render(state.time, sky.night, player.vehicle ? clamp(player.vehicle.speed / 45, 0, 1) : 0); }
+  }
+
+  applySettings();
+  document.getElementById('boot').remove(); document.body.classList.add('ready');
+
+  if (TEST) {
+    // Hooks for automated checks: the clock only moves when a test steps it.
+    window.__game = { state, player, traffic, world, sky, settings, renderer, errand, post, menu, input,
+      play: () => { resume(); },
+      step: (n = 1, dt = 1 / 60, a = {}, hit = {}) => { for (let i = 0; i < n; i++) { override = { a, hit: i === 0 ? hit : {} }; frame(dt, false); } override = null; },
+      render: () => { frame(0, true); return renderer.info.render; },
+      setHour: (h) => { state.hour = h; }, look: (yaw, pitch) => { state.camYaw = yaw; state.camPitch = pitch; state.lookIdle = 0; } };
+    return;
+  }
+  let last = performance.now();
+  renderer.setAnimationLoop(() => {
+    const now = performance.now(), dt = Math.min(0.1, (now - last) / 1000); last = now;
+    frame(dt);
+    // If the machine struggles, drop the render resolution a notch instead of stuttering.
+    state.fps = lerp(state.fps, 1 / Math.max(dt, 0.001), 0.05);
+    slowFrames = state.fps < 38 && !state.paused ? slowFrames + 1 : 0;
+    if (slowFrames > 240 && state.ratio > 0.55) { state.ratio = Math.max(0.55, state.ratio - 0.15); slowFrames = 0; resize(); }
+  });
+}
+boot().catch((e) => { console.error(e); const b = document.getElementById('boot'); if (b) b.textContent = 'The game could not start: ' + e.message; });
