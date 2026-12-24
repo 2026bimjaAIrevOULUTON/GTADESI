@@ -70,7 +70,7 @@ export class Christmas {
     if (!this.on) return; const { g, m } = this; m.leaveInterior(); this.close(); g.save();
   }
   close() {
-    const { g, m } = this; this.on = false; m.event = null; this.beat = this.hush = this.cut = null; m.shot = null; m.watch.update(false, 0, ''); m.watch.root.classList.remove('beat');
+    const { g, m } = this; this.on = false; m.event = null; this.beat = this.hush = this.cut = null; document.body.classList.remove('scene'); m.shot = null; m.watch.update(false, 0, ''); m.watch.root.classList.remove('beat');
     for (const n of Object.values(this.people)) n.c.root.visible = false; Object.assign(m, this.home); this.deco.forEach((d) => { d.visible = false; }); this.solid.forEach((b) => { b.y0 = b.y1 = -1; });
     this.unsuit(); this.pickUpBeard(); g.audio.quiet = false; g.places.club.power = 1; m.crowd.forEach((n) => { n.c.dance = n.beat ?? n.c.dance; }); this.door.visible = false; m.dress();
   }
@@ -217,6 +217,7 @@ export class Christmas {
     const { g, m, s } = this, P = g.places, p = g.player, here = m.where, club = here === P.club, st = s.stage; this.t += dt; if (!this.cut) g.state.hour = HOUR[st];
     if (!m.talk) { if (this.look >= 0 && !m.trans) { this.look = -1; } }
     if (this.beat) this.stepBeat(dt, hit); else if (this.hush) this.stepHush(dt, hit); else if (this.cut) this.stepCut(dt); if (!this.on) return;
+    document.body.classList.toggle('scene', !!(this.cut || this.hush));                     // nothing on screen but the moment
     this.runCheck(dt, here); this.flash = Math.max(0, this.flash - dt * 1.8); this.level += (this.want - this.level) * Math.min(1, dt * 1.5);
     P.club.power = this.hush ? 0.55 : 1 + this.flash * 0.9;
     // The parcel in Santa's hands: raise it where the camera can read it.
