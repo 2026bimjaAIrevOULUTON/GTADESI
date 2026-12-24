@@ -52,3 +52,7 @@ Poses and shots live in `src/studio/library.js`. A pose is either bone angles or
 Needs `pyfqmr` for the simplifier.
 
 Far versions for use beyond about 15 m: add `CHAR_TRIS=7000 CHAR_TEX=512`. Collars, cuffs, straps and the mouth are left out and the hair becomes a few wide cards (7.5k to 9k triangles, about 2 MB).
+
+## Game file size
+
+Build leads for the game with `CHAR_LOD=game CHAR_TEX=1024 CHAR_TEX_HEAD=2048`: the face keeps a 2048 texture, everything else is capped at 1024, textures are stored as WebP, skin weights and vertex colours as bytes and clip rotations as 16-bit values. A lead comes out at about 5 MB.

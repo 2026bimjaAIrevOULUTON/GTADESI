@@ -1,3 +1,4 @@
+import os
 """Motion clips: BVH motion capture retargeted onto the character skeleton.
 
 Each bone takes the world direction of the matching captured bone, so the result does not
@@ -187,7 +188,7 @@ def add_clips(g, node_ids, names, parents, joints, clips, folder):
         samplers, channels = [], []
         moving = [i for i in range(len(names)) if names[i] in MAP or names[i].startswith("hair") or any(f in names[i] for f in ("Index", "Middle", "Ring", "Little"))]
         for i in moving:
-            samplers.append({"input": ti, "output": g.acc(q[:, i]), "interpolation": "LINEAR"})
+            samplers.append({"input": ti, "output": g.acc(np.round(np.clip(q[:, i], -1, 1) * 32767).astype("int16"), normalized=True) if os.environ.get("CHAR_LOD") in ("game", "walker") else g.acc(q[:, i]), "interpolation": "LINEAR"})
             channels.append({"sampler": len(samplers) - 1, "target": {"node": node_ids[i], "path": "rotation"}})
         samplers.append({"input": ti, "output": g.acc(t), "interpolation": "LINEAR"})
         channels.append({"sampler": len(samplers) - 1, "target": {"node": node_ids[names.index("hips")], "path": "translation"}})

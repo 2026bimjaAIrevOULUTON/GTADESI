@@ -62,6 +62,12 @@ class GLB:
             if mime == "image/webp" and os.environ.get("CHAR_LOD") == "walker":  # street extras: lossy strand atlas
                 small = cv2.imencode(".webp", im, [cv2.IMWRITE_WEBP_QUALITY, 82])[1].tobytes()
                 data = small if len(small) < len(data) else data
+        if os.environ.get("CHAR_LOD") == "game" and mime == "image/jpeg":  # game files: WebP is about half the size of JPEG at the same look
+            import cv2
+            im = cv2.imdecode(np.frombuffer(data, np.uint8), cv2.IMREAD_UNCHANGED)
+            small = cv2.imencode(".webp", im, [cv2.IMWRITE_WEBP_QUALITY, 84])[1].tobytes()
+            if len(small) < len(data):
+                data, mime = small, "image/webp"
         self.j.setdefault("images", []).append({"bufferView": self.view(data), "mimeType": mime})
         self.j.setdefault("samplers", [{"magFilter": 9729, "minFilter": 9987, "wrapS": 10497, "wrapT": 10497}])
         self.j.setdefault("textures", []).append({"source": len(self.j["images"]) - 1, "sampler": 0})

@@ -98,7 +98,12 @@ class Builder:
         occ = np.ones(len(B.v), np.float32)
         occ[up] = ao_.occlusion(B.v, vn, near, B.v[up], vn[up])
         a = np.clip(R.interp(H.ids, H.bar, H.tr, occ[:, None])[..., 0], 0, 1) ** 0.6
+        cap = os.environ.get("CHAR_TEX")
+        if cap and os.environ.get("CHAR_TEX_HEAD"):  # the face keeps more detail than the clothes
+            os.environ["CHAR_TEX"] = os.environ["CHAR_TEX_HEAD"]
         mhead = self.mat("skin_head", c, n, r, ao=skin.dilate((a * 255).astype(np.uint8), H.mask))
+        if cap:
+            os.environ["CHAR_TEX"] = cap
         c, n, r = skin.paint_body(tex, sk.get("bodyTone", sk["tone"]), nails=sk.get("nails"), body=B, size=sk.get("bodySize", 2048))
         mbody = self.mat("skin_body", c, n, r)
         allf = np.nonzero(b.faces("body"))[0]
@@ -473,9 +478,20 @@ class Builder:
         for p in self.prims:
             n = len(p["v"])
             at = {"POSITION": g.acc(p["v"].astype("float32"), 34962, True), "NORMAL": g.acc(p["n"].astype("float32"), 34962), "TEXCOORD_0": g.acc(p["uv"].astype("float32"), 34962),
-                  "JOINTS_0": g.acc(p["idx"].astype("uint8"), 34962), "WEIGHTS_0": g.acc(p["w"].astype("float32"), 34962)}
+                  "JOINTS_0": g.acc(p["idx"].astype("uint8"), 34962)}
+            small = os.environ.get("CHAR_LOD") in ("game", "walker")  # game files carry weights and colours as bytes
+            if small:
+                wq = np.round(np.asarray(p["w"], np.float64) / np.maximum(p["w"].sum(1, keepdims=True), 1e-9) * 255).astype(np.int32)
+                wq[np.arange(n), wq.argmax(1)] += 255 - wq.sum(1)
+                at["WEIGHTS_0"] = g.acc(wq.astype("uint8"), 34962, normalized=True)
+            else:
+                at["WEIGHTS_0"] = g.acc(p["w"].astype("float32"), 34962)
             if p["color"] is not None:
-                at["COLOR_0"] = g.acc(p["color"].astype("float32"), 34962)
+                if small:
+                    cq = np.concatenate([np.clip(p["color"][:, :3], 0, 1), np.ones((n, 1))], 1)
+                    at["COLOR_0"] = g.acc(np.round(cq * 255).astype("uint8"), 34962, normalized=True)
+                else:
+                    at["COLOR_0"] = g.acc(p["color"].astype("float32"), 34962)
             if p.get("strand") is not None:
                 at["_STRAND"] = g.acc(p["strand"].astype("float32"), 34962)
             prim = {"attributes": at, "indices": g.acc(p["tri"].ravel().astype("uint16" if n < 65536 else "uint32"), 34963), "material": p["mat"]}
