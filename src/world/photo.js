@@ -96,7 +96,7 @@ export async function loadSkyLight(renderer, base = 'textures/') {
     apply(scene, hour, indoors = false) {
       const h = ((hour % 24) + 24) % 24, s = SLOTS.find(([a, b]) => h >= a && h < b) || SLOTS[0];
       const edge = Math.min(h - s[0], s[1] - h, 0.25) / 0.25;                         // 0 at a change-over, 1 a quarter hour away
-      scene.environment = maps[s[2]]; scene.environmentIntensity = s[3] * (0.35 + 0.65 * edge) * (indoors ? 0.5 : 1);     // rooms see only a little of the sky
+      scene.environment = maps[s[2]]; scene.environmentIntensity = indoors ? 0.3 : s[3] * (0.35 + 0.65 * edge);                  // rooms get a steady soft fill at any hour
     },
   };
 }
