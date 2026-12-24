@@ -30,9 +30,9 @@ const SAVE_KEY = 'gtadesi.save.v1';
 // Low, Medium, High, Ultra. ratio: render scale. ao: ambient occlusion samples and strength. detail: near-player geometry.
 const QUALITY = [
   { name: 'Low', ratio: 0.8, shadow: 1024, smooth: 0, bloom: false, ao: null, detail: 0, cars: 12, peds: 12, parkedSkip: 3, lamps: 2, radius: 650, near: 300 },
-  { name: 'Medium', ratio: 1, shadow: 2048, smooth: 0, bloom: true, ao: { samples: 8, strength: 0.85 }, detail: 1, cars: 18, peds: 18, parkedSkip: 2, lamps: 4, radius: 850, near: 400 },
-  { name: 'High', ratio: 1, shadow: 2048, smooth: 4, bloom: true, ao: { samples: 12, strength: 1 }, detail: 2, cars: 22, peds: 24, parkedSkip: 2, lamps: 5, radius: 1000, near: 460 },
-  { name: 'Ultra', ratio: 1.5, shadow: 4096, smooth: 4, bloom: true, ao: { samples: 16, strength: 1 }, detail: 2, cars: 28, peds: 32, parkedSkip: 1, lamps: 6, radius: 1200, near: 520 },
+  { name: 'Medium', ratio: 1, shadow: 2048, smooth: 0, bloom: true, ao: { samples: 8, strength: 0.85 }, detail: 1, cars: 18, peds: 10, parkedSkip: 2, lamps: 4, radius: 850, near: 400 },
+  { name: 'High', ratio: 1, shadow: 2048, smooth: 4, bloom: true, ao: { samples: 12, strength: 1 }, detail: 2, cars: 22, peds: 16, parkedSkip: 2, lamps: 5, radius: 1000, near: 460 },
+  { name: 'Ultra', ratio: 1.5, shadow: 4096, smooth: 4, bloom: true, ao: { samples: 16, strength: 1 }, detail: 2, cars: 28, peds: 26, parkedSkip: 1, lamps: 6, radius: 1200, near: 520 },
 ];
 const store = {
   load() { try { return JSON.parse(localStorage.getItem(SAVE_KEY)) || {}; } catch { return {}; } },
@@ -80,7 +80,7 @@ async function boot() {
   const cast = THEME.characters, pick = new URLSearchParams(location.search).get('player');
   const [playerPack, homePack, ...streetPacks] = await Promise.all([pick || cast.player, cast.home?.id, ...cast.street].map((id) => loadCharacter(id)));
   const player = new Player(THEME, world, playerPack); scene.add(player.group);
-  const traffic = new Traffic(scene, world, THEME, tex, Q, streetPacks.filter(Boolean));
+  const traffic = new Traffic(scene, world, THEME, tex, Q, Q.detail > 0 ? streetPacks.filter(Boolean) : []);
   // Someone at home: she stands in the living room of the flat.
   const home = cast.home && makePerson(homePack, { skin: 0xb9805a, top: 0xc75b7a, legs: 0xe9e2d0, kurta: true, longHair: true, height: 0.95, shoes: 0xd8d2c6 });
   if (home) { const T = world.tower, [hx, hz] = T.toWorld(7.4, 5.2); home.root.position.set(hx, T.levelY(7), hz); home.root.rotation.y = T.heading + 2.6; scene.add(home.root); }

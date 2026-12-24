@@ -20,7 +20,7 @@ export const THEME = {
 
   // Rigged models from the characters/ folder, by id (see characters/README.md). Where a file is missing,
   // the built-in figure is used. `player` is who you play, `home` waits in the flat, `street` are the walkers.
-  characters: { player: 'hero', home: { id: 'sonakshi', name: 'Sukriti' }, street: [] },
+  characters: { player: 'hero', home: { id: 'sonakshi', name: 'Sukriti' }, street: ['walker_a', 'walker_b', 'walker_c'] },
 
   player: {
     skin: 0x9a6242, hair: 0x14100e, top: 0x9c2f22, sleeve: 0x9c2f22,
