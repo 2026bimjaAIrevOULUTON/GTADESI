@@ -26,7 +26,7 @@ const SAVE_KEY = 'gtadesi.save.v1';
 const QUALITY = [
   { name: 'Low', ratio: 0.8, shadow: 1024, smooth: 0, bloom: false, ao: null, detail: 0, cars: 12, peds: 12, parkedSkip: 3, lamps: 2, radius: 650, near: 300 },
   { name: 'Medium', ratio: 1, shadow: 2048, smooth: 0, bloom: true, ao: { samples: 8, strength: 0.85 }, detail: 1, cars: 18, peds: 10, parkedSkip: 2, lamps: 4, radius: 850, near: 400 },
-  { name: 'High', ratio: 1, shadow: 2048, smooth: 4, bloom: true, ao: { samples: 12, strength: 1 }, detail: 2, cars: 22, peds: 16, parkedSkip: 2, lamps: 5, radius: 1000, near: 460 },
+  { name: 'High', ratio: 1, shadow: 2048, smooth: 4, bloom: true, ao: { samples: 12, strength: 1 }, detail: 2, cars: 22, peds: 12, parkedSkip: 2, lamps: 5, radius: 1000, near: 460 },
   { name: 'Ultra', ratio: 1.5, shadow: 4096, smooth: 4, bloom: true, ao: { samples: 16, strength: 1 }, detail: 2, cars: 28, peds: 26, parkedSkip: 1, lamps: 6, radius: 1200, near: 520 },
 ];
 const store = {
@@ -300,7 +300,7 @@ async function boot() {
     skyLight?.apply(scene, state.hour, state.started && world.indoors(player.x, player.z, player.y));
     const focus = state.started ? player : world.tower;
     world.stream(focus.x, focus.z); view.update(focus.x, focus.z); view.setNight(sky.night); boards.update(sky.night);
-    if (home && Math.abs(player.y - home.root.position.y) < 6) home.animate(dt, 0, 'ground');
+    if (home) { const near = Math.abs(player.y - home.root.position.y) < 6 && (player.x - home.root.position.x) ** 2 + (player.z - home.root.position.z) ** 2 < 40 * 40; home.root.visible = near; if (near) home.animate(dt, 0, 'ground'); }   // drawn only from her own floor
     towerView.update(dt, sky.night); updateLights(dt); air.update(state.time, sky.night, camera, state.started && world.indoors(player.x, player.z, player.y));
     if (render) { renderer.info.reset(); post.render(state.time, sky.night, player.vehicle ? clamp(player.vehicle.speed / 45, 0, 1) : 0); }
   }
