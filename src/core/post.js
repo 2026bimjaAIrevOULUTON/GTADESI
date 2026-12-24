@@ -49,23 +49,27 @@ const AO_FRAG = `
   vec3 viewPos(vec2 uv){ float d = texture2D(tDepth, uv).x; vec4 p = uInvProj * vec4(uv * 2.0 - 1.0, d * 2.0 - 1.0, 1.0); return p.xyz / p.w; }
   float ign(vec2 p){ return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }
   void main(){
-    float d = texture2D(tDepth, vUv).x;
+    // This pass is drawn at half size, so its pixels sit on the seams between depth pixels. Step onto one exactly, or the reading flips between neighbours and draws stripes.
+    vec2 c = (floor(vUv / uTexel) + 0.5) * uTexel;
+    float d = texture2D(tDepth, c).x;
     if (d >= 0.99999) { gl_FragColor = vec4(1.0); return; }
-    vec3 p = viewPos(vUv);
+    vec3 p = viewPos(c);
     // Surface direction from the nearer neighbour on each axis, so edges do not smear.
-    vec3 px = viewPos(vUv + vec2(uTexel.x, 0.0)) - p, mx = p - viewPos(vUv - vec2(uTexel.x, 0.0));
-    vec3 py = viewPos(vUv + vec2(0.0, uTexel.y)) - p, my = p - viewPos(vUv - vec2(0.0, uTexel.y));
+    vec3 px = viewPos(c + vec2(uTexel.x, 0.0)) - p, mx = p - viewPos(c - vec2(uTexel.x, 0.0));
+    vec3 py = viewPos(c + vec2(0.0, uTexel.y)) - p, my = p - viewPos(c - vec2(0.0, uTexel.y));
     vec3 n = normalize(cross(abs(px.z) < abs(mx.z) ? px : mx, abs(py.z) < abs(my.z) ? py : my));
-    float dist = -p.z, fade = 1.0 - smoothstep(60.0, 140.0, dist);
+    // Surfaces seen nearly edge-on have too little depth detail to judge: ease the effect off there instead of drawing stripes.
+    float facing = max(dot(n, normalize(-p)), 0.0);
+    float dist = -p.z, fade = (1.0 - smoothstep(60.0, 140.0, dist)) * smoothstep(0.06, 0.32, facing);
     if (fade <= 0.0) { gl_FragColor = vec4(1.0); return; }
     // Radius in metres, turned into screen distance; capped so near surfaces do not sample half the screen.
     float rad = min(uRadius * uProj[1][1] * 0.5 / dist, 0.12), ang = ign(gl_FragCoord.xy) * 6.2831853, occ = 0.0;
     for (float i = 0.0; i < 16.0; i++) {
       if (i >= uSamples) break;
       float t = (i + 0.5) / uSamples, a = ang + i * 2.39996323;
-      vec2 uv = vUv + vec2(cos(a), sin(a) * uProj[1][1] / uProj[0][0]) * rad * sqrt(t);
+      vec2 uv = c + vec2(cos(a), sin(a) * uProj[1][1] / uProj[0][0]) * rad * sqrt(t);
       vec3 v = viewPos(uv) - p; float l2 = dot(v, v);
-      occ += max(0.0, dot(n, v) - 0.02 * dist * 0.2 - 0.012) / (l2 + 0.0008) * smoothstep(uRadius * uRadius * 1.6, uRadius * uRadius * 0.3, l2);
+      occ += max(0.0, dot(n, v) - 0.004 * dist - 0.012 - 0.05 * (1.0 - facing) * sqrt(l2)) / (l2 + 0.0008) * smoothstep(uRadius * uRadius * 1.6, uRadius * uRadius * 0.3, l2);
     }
     float ao = clamp(1.0 - occ / uSamples * 0.55 * uRadius * 2.4, 0.0, 1.0);
     gl_FragColor = vec4(mix(1.0, ao, fade));

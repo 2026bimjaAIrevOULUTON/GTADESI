@@ -9,6 +9,7 @@ import { makeTextures } from './world/textures.js';
 import { buildBoards } from './world/boards.js';
 import { WorldView } from '../world/view.js';
 import { createAir } from './fx/air.js';
+import { buildDressing } from './world/dressing.js';
 import { Sky } from './world/sky.js';
 import { buildTower } from './world/towerview.js';
 import { Player } from './entities/player.js';
@@ -36,6 +37,7 @@ async function boot() {
   const settings = { quality: 2, volume: 0.8, vibration: true, sensitivity: 1, invertY: false, ...(saved.settings || {}) };
   // ?quality=0..3 picks a preset for one run, for comparing them.
   const forced = new URLSearchParams(location.search).get('quality');
+  const ownQuality = settings.quality;
   if (forced !== null && QUALITY[+forced]) settings.quality = +forced;
   const Q = QUALITY[settings.quality] || QUALITY[2];
   const canvas = document.getElementById('game');
@@ -55,6 +57,7 @@ async function boot() {
   const view = new WorldView(THREE, world.map, scene, { near: Q.near });
   while (view.update(world.spawn.x, world.spawn.z) > 0) { /* build everything round the start before the first frame */ }
   const boards = buildBoards(world); scene.add(boards.group);
+  const dressing = buildDressing(world, boards.boards, [0, 0.6, 1, 1.3][settings.quality] ?? 1); scene.add(dressing);
   const air = createAir(scene, { halos: Q.detail ? 40 : 0, motes: [0, 160, 260][Q.detail] });
   const towerView = buildTower(world.tower, tex, uniforms, Q.detail); scene.add(towerView.group);
   const sky = new Sky(scene, renderer);
@@ -108,7 +111,7 @@ async function boot() {
     if (what === 'quality') hud.toast('Some graphics changes apply the next time you open the game.');
     persist();
   };
-  const persist = () => store.save({ settings, cash: state.cash, hour: state.hour, runs: state.runs, x: player.vehicle ? player.vehicle.x : player.x, z: player.vehicle ? player.vehicle.z : player.z });
+  const persist = () => store.save({ settings: forced !== null ? { ...settings, quality: ownQuality } : settings, cash: state.cash, hour: state.hour, runs: state.runs, x: player.vehicle ? player.vehicle.x : player.x, z: player.vehicle ? player.vehicle.z : player.z });
   const resume = () => { state.paused = false; state.started = true; menu.hide(); audio.start(); audio.suspend(false); input.lockPointer(); document.body.classList.add('playing'); };
   const pause = () => { if (!state.started) return; THEME.perf = `${Math.round(state.fps)} frames a second on ${QUALITY[settings.quality].name}`; state.paused = true; menu.show('pause'); audio.suspend(true); input.unlockPointer(); document.body.classList.remove('playing'); persist(); };
   const menu = new Menu(THEME, settings, {
@@ -297,7 +300,7 @@ async function boot() {
 
   if (TEST) {
     // Hooks for automated checks: the clock only moves when a test steps it.
-    window.__game = { THREE, tower: world.tower, home, packs: { player: playerPack, home: homePack }, view, boards, spots, camera, state, player, traffic, world, sky, settings, renderer, errand, post, menu, input,
+    window.__game = { THREE, dressing, tower: world.tower, home, packs: { player: playerPack, home: homePack }, view, boards, spots, camera, state, player, traffic, world, sky, settings, renderer, errand, post, menu, input,
       play: () => { resume(); },
       step: (n = 1, dt = 1 / 60, a = {}, hit = {}) => { for (let i = 0; i < n; i++) { override = { a, hit: i === 0 ? hit : {} }; frame(dt, false); } override = null; },
       render: () => { frame(0, true); return renderer.info.render; },
