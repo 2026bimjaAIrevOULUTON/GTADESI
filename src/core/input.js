@@ -84,6 +84,7 @@ export class Input {
     h.time = kp('KeyT') || pp(B.up);
     h.view = kp('KeyV') || pp(B.l1);
     h.look = kp('KeyL') || pp(B.right);
+    h.city = kp('KeyM') || pp(B.down);
     h.up = kp('ArrowUp') || kp('KeyW') || pp(B.up) || (ax(1) < -0.6 && !this.stickUp);
     h.down = kp('ArrowDown') || kp('KeyS') || pp(B.down) || (ax(1) > 0.6 && !this.stickDown);
     h.left = kp('ArrowLeft') || kp('KeyA') || pp(B.left);

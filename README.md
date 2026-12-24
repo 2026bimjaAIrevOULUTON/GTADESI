@@ -32,6 +32,7 @@ Pair the DualSense or DualShock 4 with your computer the usual way (Bluetooth or
 | Camera distance | Create | C |
 | Skip time ahead | D-pad up | T |
 | Change the look | D-pad right | L |
+| City from above | D-pad down | M |
 | Pause | Options | Esc |
 
 ## What is in the prototype
@@ -45,6 +46,8 @@ Pair the DualSense or DualShock 4 with your computer the usual way (Bluetooth or
 - A story mission, "Laal Bahi" (The Red Ledger). Meet Raghu at the chai stall outside Gate 3, find out which flowers Mallika likes, win her over with honest and funny answers, then use her key to take the ledger from Club Jhilmil past its guards. Wrong flowers and cringe lines get you thrown out to try again. Two endings. Switch it off or replay it from the pause menu.
 - A dated night, "Jhilmil Ki Christmas". It opens by itself on 25 December and from the menu on any other day. Wear the Santa suit, get the party permit signed, bring down the snow in time with the music, find the one parcel that is not a present, and give a minute of silence as a gift. It leaves two keepsakes in the flat and changes nothing else in the story.
 - A delivery run to give you something to do: follow the beam, pick up the parcel, deliver it, get paid.
+- A live sky: the sun and moon stand where they really are over Noida today, airliners follow the approach to Delhi airport, satellites cross at night, and haze, fog and rain change the light. Real weather is used when it is available; see "Live world".
+- "Upar Se", the city from above: the whole region on one screen with traffic levels, aircraft, the metro, the weather and a chart of the sky.
 - Sound made in the browser: engine, tyres, horns, footsteps, city hum and two radio stations of original generated music.
 - Settings and progress saved in the browser.
 
@@ -55,6 +58,22 @@ The people in the mission are clothed stand-ins until the modelled characters ar
 Not in yet: accounts, online and local co-op, more missions, traffic signals. Those come next.
 
 Map data © OpenStreetMap contributors, Overture Maps Foundation (ODbL 1.0). See `world/ATTRIBUTION.md`.
+
+## Live world
+
+| | Real | Simulated |
+|---|---|---|
+| Sun, moon, day length | Always, worked out from today's date. No internet needed | |
+| Weather and haze | Latest Delhi airport report, 27 km away, when online | A day that suits the season |
+| Satellites | Real orbits when online | Invented ones |
+| Aircraft | | Always, landing into the wind on Delhi's real approach line |
+| Traffic | | Always, from the hour and the day of the week |
+
+Settings has switches for the weather, for real weather on or off, and for a clock that follows real Noida time. With "Real weather from the internet" off, the game makes no internet requests.
+
+Approved story beats use the same road: `story/beats.json` on `main` is copied to `live-data` by the job, and `live.beats` hands it to the game, which reads it through `beatsFor()`. A beat can set the day's weather with `live.suggest('fog')`; a scene's `live.force()` and the player's own setting both win over it.
+
+The real data comes from a scheduled job, `.github/workflows/live-feed.yml`. It fetches twice an hour and keeps two small files on the `live-data` branch, which the game reads. The schedule runs only from the `main` branch, and GitHub pauses it after 60 days without a commit; the Actions tab has a button to start it again. The address is `liveFeed` in `src/theme.js`. The player's browser contacts GitHub only, never the data services.
 
 ## For developers
 
@@ -83,6 +102,8 @@ npm run test:christmas # plays the Christmas night to the end
 | `src/missions/` | The mission's steps, guards, conversation runner and the places it adds. |
 | `src/entities/cast.js` | The speaking cast. Swap a stand-in for a modelled character in `createCast`. |
 | `src/world/places.js` | Stalls on the street and walk-in interiors, which sit below the map. |
+| `src/live/` | The live world: sun, moon and orbits (`astro.js`), weather (`weather.js`), traffic levels and aircraft (`city.js`), the feed reader, and the overhead screen. `live.force('rain')` holds one kind of weather for a scene. |
+| `tools/live/` | `feed.mjs` fetches the real data. `overview.mjs` rebuilds the overhead screen's region map from `world/data`. |
 | `src/entities/` | Vehicle physics and models, the player, traffic and pedestrians. |
 | `src/core/` | Input (keyboard, mouse, controller), sound, collisions, final picture effects. |
 | `src/ui/hud.js` | On-screen display and menus. |
