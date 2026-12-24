@@ -13,7 +13,7 @@ from scipy.ndimage import gaussian_filter1d
 
 MAP = {"hips": "Hips", "spine": "LowerBack", "chest": "Spine", "upperChest": "Spine1", "neck": "Neck", "head": "Head"}
 for s, S in (("left", "Left"), ("right", "Right")):
-    MAP.update({f"{s}Shoulder": f"{S}Shoulder", f"{s}UpperArm": f"{S}Arm", f"{s}LowerArm": f"{S}ForeArm", f"{s}Hand": f"{S}Hand",
+    MAP.update({f"{s}UpperArm": f"{S}Arm", f"{s}LowerArm": f"{S}ForeArm", f"{s}Hand": f"{S}Hand",
                 f"{s}UpperLeg": f"{S}UpLeg", f"{s}LowerLeg": f"{S}Leg", f"{s}Foot": f"{S}Foot", f"{s}Toes": f"{S}ToeBase"})
 # the child whose direction defines each bone
 AIM = {"hips": "spine", "spine": "chest", "chest": "upperChest", "upperChest": "neck", "neck": "head"}
@@ -110,6 +110,9 @@ def retarget(bvh, names, parents, joints, start=0.0, end=None, fps=30, loop=Fals
                     ds, dt = np.array([0, 1.0, 0]), np.array([0, 1.0, 0])  # the trunk keeps its own curve
                 A = align(dt, ds)
             world[i] = Y * bvh.world[s][fr] * A
+        elif n.startswith("hair"):  # hair hangs with gravity: it turns with the head but does not tilt with it
+            f = world[names.index("head")].apply([0, 0, 1.0])
+            world[i] = Rot.from_rotvec(np.stack([0 * f[:, 0], np.arctan2(f[:, 0], f[:, 2]), 0 * f[:, 0]], 1))
         else:
             world[i] = world[parents[i]] if parents[i] >= 0 else Rot.identity(len(fr))
     q = np.zeros((len(fr), len(names), 4))
@@ -175,7 +178,7 @@ def add_clips(g, node_ids, names, parents, joints, clips, folder):
         q, t, time = retarget(bvh, names, parents, joints, start, end, c.get("fps", 30), loop)
         ti = g.acc(time, minmax=True)
         samplers, channels = [], []
-        moving = [i for i in range(len(names)) if names[i] in MAP]
+        moving = [i for i in range(len(names)) if names[i] in MAP or names[i].startswith("hair")]
         for i in moving:
             samplers.append({"input": ti, "output": g.acc(q[:, i]), "interpolation": "LINEAR"})
             channels.append({"sampler": len(samplers) - 1, "target": {"node": node_ids[i], "path": "rotation"}})

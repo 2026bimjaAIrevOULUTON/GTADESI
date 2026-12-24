@@ -208,7 +208,7 @@ class Dress:
         s = np.where(on_arm, sl - side, body)
         s = np.where((y < hem + 0.1) & (self.arm > 0.02) & (np.abs(x) > 0.24), -0.05, s) if hem < 0.8 else s
         t, p, a = C.clip(self.tri, s, v, self.arm[:, None])
-        t, p, a = C.subdivide(t, p, a)
+        t, p, a = C.subdivide(t, p, a, keep=True)  # the draped shirt needs its full mesh
         a = a[:, 0]
         q = C.smooth(p, t, 30, 0.6)
         # hangs from chest and shoulder blades: below the bust the cloth falls straight

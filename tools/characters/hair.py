@@ -1,4 +1,6 @@
 """Hair as strand cards grown from the scalp and draped over the head and shoulders."""
+import os
+
 import cv2
 import numpy as np
 from scipy.spatial import cKDTree
@@ -334,7 +336,9 @@ def hair_weights(V, b, f, h, lv, ids):
 
 
 def build(b):
-    B, h = b.B, b.spec["hair"]
+    B, h = b.B, dict(b.spec["hair"])
+    if os.environ.get("CHAR_LOD") == "game":  # fewer, wider cards with fewer segments
+        h.update(cards=int(h.get("cards", 420) * 0.34), steps=13, width=h.get("width", 0.026) * 1.5, partCards=40, edgeCards=40)
     rng = np.random.default_rng(h.get("seed", 4))
     line, f = hairline(B, h)
     extra = [(p, n) for p, n in getattr(b, "cloth_points", [])]

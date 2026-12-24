@@ -112,7 +112,7 @@ class Builder:
         for name, sel, mat, uvs in (("head", head & ~inner, mhead, H.uv), ("body", ~head & ~inner & ~hide, mbody, np.stack([b.vt[:, 0], 1 - b.vt[:, 1]], 1))):
             f, fu = b.f[allf[sel]], b.fuv[allf[sel]]
             V, Nn, W, M = B.v, self.N, B.W, (mor if name == "head" else None)
-            if name == "head" and self.spec.get("subdivide", True):
+            if name == "head" and self.spec.get("subdivide", True) and os.environ.get("CHAR_LOD") != "game":
                 S, U, f, fu = subdivide(f, fu, len(b.v))
                 V, W, uvs = S @ B.v, S @ B.W, U @ uvs[: U.shape[1]]
                 M = {k: S @ d for k, d in mor.items()}

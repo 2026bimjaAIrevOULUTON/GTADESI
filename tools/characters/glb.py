@@ -1,4 +1,5 @@
 """Minimal binary glTF writer (numpy arrays in, .glb out)."""
+import os
 import json
 import struct
 
@@ -50,6 +51,14 @@ class GLB:
         return len(self.j["accessors"]) - 1
 
     def image(self, data, mime):
+        cap = int(os.environ.get("CHAR_TEX", 0))
+        if cap:  # game export: textures no larger than the budget
+            import cv2
+            im = cv2.imdecode(np.frombuffer(data, np.uint8), cv2.IMREAD_UNCHANGED)
+            if max(im.shape[:2]) > cap:
+                k = cap / max(im.shape[:2])
+                im = cv2.resize(im, (int(im.shape[1] * k), int(im.shape[0] * k)), interpolation=cv2.INTER_AREA)
+                data = cv2.imencode(".jpg", im, [cv2.IMWRITE_JPEG_QUALITY, 88])[1].tobytes() if mime == "image/jpeg" else cv2.imencode(".png", im)[1].tobytes()
         self.j.setdefault("images", []).append({"bufferView": self.view(data), "mimeType": mime})
         self.j.setdefault("samplers", [{"magFilter": 9729, "minFilter": 9987, "wrapS": 10497, "wrapT": 10497}])
         self.j.setdefault("textures", []).append({"source": len(self.j["images"]) - 1, "sampler": 0})
