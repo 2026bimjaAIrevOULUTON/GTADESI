@@ -89,7 +89,7 @@ def align(a, b):
     return Rot.identity() if s < 1e-8 else Rot.from_rotvec(ax / s * np.arctan2(s, c))
 
 
-def retarget(bvh, names, parents, joints, start=0.0, end=None, fps=30, loop=False, travel=False, relax=0.0):
+def retarget(bvh, names, parents, joints, start=0.0, end=None, fps=30, loop=False, travel=False, relax=0.0, head_up=0.22):
     """Local rotations (frames, bones, xyzw) and hips positions for one clip."""
     step = max(1, int(round(1 / fps / bvh.dt)))
     a = int(start / bvh.dt)
@@ -110,6 +110,8 @@ def retarget(bvh, names, parents, joints, start=0.0, end=None, fps=30, loop=Fals
                     ds, dt = np.array([0, 1.0, 0]), np.array([0, 1.0, 0])  # the trunk keeps its own curve
                 A = align(dt, ds)
             world[i] = Y * bvh.world[s][fr] * A
+            if n == "head":  # the capture's head joint rests tilted down; lift the gaze back to level
+                world[i] = world[i] * Rot.from_euler("x", -head_up)
         elif n.startswith("hair"):  # hair hangs with gravity: it turns with the head but does not tilt with it
             f = world[names.index("head")].apply([0, 0, 1.0])
             world[i] = Rot.from_rotvec(np.stack([0 * f[:, 0], np.arctan2(f[:, 0], f[:, 2]), 0 * f[:, 0]], 1))
@@ -119,6 +121,11 @@ def retarget(bvh, names, parents, joints, start=0.0, end=None, fps=30, loop=Fals
     for i in range(len(names)):
         loc = world[i] if parents[i] < 0 else world[parents[i]].inv() * world[i]
         q[:, i] = loc.as_quat()
+    for i, n in enumerate(names):  # relaxed, slightly curled fingers; capture has no finger data
+        for f, c in (("Index", 0.28), ("Middle", 0.34), ("Ring", 0.4), ("Little", 0.46)):
+            for seg, w in (("Proximal", 1.0), ("Intermediate", 1.2), ("Distal", 0.7)):
+                if n in (f"left{f}{seg}", f"right{f}{seg}"):
+                    q[:, i] = Rot.from_euler("z", (-1 if n.startswith("left") else 1) * c * w).as_quat()
     # hips: scale by leg length, stay in place
     L = lambda J, c: sum(np.linalg.norm(J[c[k + 1]] - J[c[k]]) for k in range(len(c) - 1))
     tl = L(joints, [names.index(x) for x in ("leftUpperLeg", "leftLowerLeg", "leftFoot")])
@@ -178,7 +185,7 @@ def add_clips(g, node_ids, names, parents, joints, clips, folder):
         q, t, time = retarget(bvh, names, parents, joints, start, end, c.get("fps", 30), loop)
         ti = g.acc(time, minmax=True)
         samplers, channels = [], []
-        moving = [i for i in range(len(names)) if names[i] in MAP or names[i].startswith("hair")]
+        moving = [i for i in range(len(names)) if names[i] in MAP or names[i].startswith("hair") or any(f in names[i] for f in ("Index", "Middle", "Ring", "Little"))]
         for i in moving:
             samplers.append({"input": ti, "output": g.acc(q[:, i]), "interpolation": "LINEAR"})
             channels.append({"sampler": len(samplers) - 1, "target": {"node": node_ids[i], "path": "rotation"}})

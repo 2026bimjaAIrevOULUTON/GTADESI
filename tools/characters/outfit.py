@@ -38,8 +38,9 @@ class Dress:
         import copy
         v, n = self.B.v, self.skin.n
         x, y, z = v.T
-        regions = [smoothstep(1.07, 1.14, y) * smoothstep(1.35, 1.28, y) * smoothstep(-0.01, 0.04, z) * (self.arm < 0.3),
-                   smoothstep(0.66, 0.72, y) * smoothstep(0.92, 0.85, y) * smoothstep(0.11, 0.07, np.abs(x))]
+        K = self.b.spec.get("height", 1.65) / 1.65
+        regions = [smoothstep(1.07 * K, 1.14 * K, y) * smoothstep(1.35 * K, 1.28 * K, y) * smoothstep(-0.01, 0.04, z) * (self.arm < 0.3),
+                   smoothstep(0.66 * K, 0.72 * K, y) * smoothstep(0.92 * K, 0.85 * K, y) * smoothstep(0.11, 0.07, np.abs(x))]
         L = C.lap(self.tri, len(v))
         f = v.copy()
         for w in regions:
@@ -153,6 +154,7 @@ class Dress:
         if o.get("loose"):  # trousers hang straighter than the leg under them
             sm = C.smooth(q, t, 40, 0.5)
             q = sm + R.vertex_normals(sm, t) * (o["loose"] * 1.2)
+            q = self.loose.push(q, np.full(len(q), o["loose"] * 0.8))  # smoothing must not shrink the leg
         n = R.vertex_normals(q, t)
         # bunching at the ankle, pull lines behind the knee and at the hip crease
         y = q[:, 1]
@@ -197,6 +199,7 @@ class Dress:
         B, v = self.B, self.v
         x, y, z = v.T
         hem, neck = o.get("hem", 0.84), J(B, "neck")[1]
+        K = self.b.spec.get("height", 1.65) / 1.65  # heights below were set on a 1.65 m figure
         ease = o.get("ease", 0.016)
         sl = o.get("sleeve", 0.06)  # how far past the elbow
         S = {s: self.along(f"{s}LowerArm", f"{s}Hand") for s in ("left", "right")}
@@ -216,16 +219,16 @@ class Dress:
         q = C.smooth(p, t, 30, 0.6)
         # hangs from chest and shoulder blades: below the bust the cloth falls straight
         yy = q[:, 1]
-        down = smoothstep(1.2, hem, yy) * (1 - a)
-        q = self.loose.push(q, ease * (0.45 + 0.55 * smoothstep(1.36, 1.2, yy)) + a * 0.004 + down * o.get("flare", 0.014))
+        down = smoothstep(1.2 * K, hem, yy) * (1 - a)
+        q = self.loose.push(q, ease * (0.45 + 0.55 * smoothstep(1.36 * K, 1.2 * K, yy)) + a * 0.004 + down * o.get("flare", 0.014))
         q = C.smooth(q, t, 14, 0.5)
         q = self.loose.push(q, np.full(len(q), 0.007))
         if o.get("sim", True):
             import drape
-            q = drape.drape(self, q, t, pin=smoothstep(1.27, 1.33, q[:, 1]) * (1 - a), key=(self.b.spec["id"], "shirt"), frames=o.get("frames", 26))
+            q = drape.drape(self, q, t, pin=smoothstep(1.27 * K, 1.33 * K, q[:, 1]) * (1 - a), key=(self.b.spec["id"], "shirt"), frames=o.get("frames", 26))
             q = self.loose.push(q, np.full(len(q), 0.004), 2)
         n = R.vertex_normals(q, t)
-        waist = np.exp(-((q[:, 1] - 1.02) / 0.12) ** 2)
+        waist = np.exp(-((q[:, 1] - 1.02 * K) / 0.12) ** 2)
         q = self.folds(q, n, o.get("folds", 0.007), seed=5, freq=24, mask=0.35 + 0.65 * np.maximum(waist, a))
         q = self.loose.push(q, np.full(len(q), 0.004), 2)
         q = self.clear(q)
@@ -233,7 +236,7 @@ class Dress:
         q = C.smooth(q, t, 3, 0.4)
         if o.get("open"):
             w0, w1 = o["open"]
-            cut = np.abs(q[:, 0]) - np.interp(q[:, 1], [hem, 1.05, 1.25, neck], [w1, (w0 + w1) / 2, w0, w0 * 1.02])
+            cut = np.abs(q[:, 0]) - np.interp(q[:, 1], [hem, 1.05 * K, 1.25 * K, neck], [w1, (w0 + w1) / 2, w0, w0 * 1.02])
             fld = np.where(q[:, 2] > 0.03, cut, 0.05)
         else:
             fld = np.full(len(q), 0.05)
@@ -401,7 +404,8 @@ class Dress:
                 tt = np.where((tt > 0) & (uu >= -1e-6) & (uu <= 1 + 1e-6), tt, np.inf)
                 r = tt.min(1)
                 r = np.where(np.isfinite(r), r, np.nanmedian(r[np.isfinite(r)])) + o.get("ease", 0.008) * (0.6 if y < 0.01 else 1)
-                rings.append(np.stack([c[0] + ray[:, 0] * r, np.full(36, y), c[1] + ray[:, 1] * r], 1))
+                nar = o.get("narrow", 0.9) if y < 0.1 else 1.0  # a boot is narrower than a bare, spread foot
+                rings.append(np.stack([c[0] + ray[:, 0] * r * nar, np.full(36, y), c[1] + ray[:, 1] * r], 1))
             Rg = np.array(rings)
             for _ in range(2):  # soften steps between outlines
                 Rg[1:-1, :, [0, 2]] = (Rg[:-2, :, [0, 2]] + 2 * Rg[1:-1, :, [0, 2]] + Rg[2:, :, [0, 2]]) / 4
