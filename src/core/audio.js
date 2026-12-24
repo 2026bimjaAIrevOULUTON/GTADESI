@@ -26,6 +26,8 @@ export class Audio {
     this.skid = this.loop(900, 'bandpass', 1.2); this.wind = this.loop(500, 'lowpass', 0.7);
     this.city = this.loop(260, 'lowpass', 0.5); this.city.g.gain.value = 0.05;
 
+    this.rain = this.loop(2600, 'highpass', 0.3);
+
     this.hornG = c.createGain(); this.hornG.gain.value = 0; this.hornG.connect(this.master);
     for (const f of [415, 523]) { const o = c.createOscillator(); o.type = 'square'; o.frequency.value = f; const lp = c.createBiquadFilter(); lp.frequency.value = 2200; o.connect(lp); lp.connect(this.hornG); o.start(); }
 
@@ -79,6 +81,7 @@ export class Audio {
     } else set(this.eng.g.gain, 0, 0.15);
     set(this.skid.g.gain, s.driving ? clamp(s.slip, 0, 1) * 0.16 : 0); set(this.skid.f.frequency, 800 + s.speed * 12);
     set(this.wind.g.gain, s.driving ? clamp(s.speed / 40, 0, 1) * 0.1 : 0);
+    set(this.rain.g.gain, (s.rain || 0) * (s.indoors ? 0.02 : 0.07), 0.4);
     set(this.hornG.gain, s.horn ? 0.1 : 0, 0.012);
     set(this.city.g.gain, 0.03 + 0.025 * (1 - s.night));
     set(this.radioG.gain, this.radioOn && s.driving ? 0.5 : 0, 0.2);

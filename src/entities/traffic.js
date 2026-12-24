@@ -14,6 +14,7 @@ export class Traffic {
     this.packs = packs;
     this.scene = scene; this.world = world; this.net = world.roads; this.theme = theme; this.tex = tex; this.counts = counts;
     this.vehicles = []; this.peds = [];
+    this.density = 1; // 0 to 1: how many of the drivers are out. Set by src/live from the hour of day.
     this.park(world.spawn, counts);
     for (let k = 0; k < counts.cars; k++) this.addDriver(null, world.spawn);
     for (let k = 0; k < counts.peds; k++) this.addPed(world.spawn);
@@ -179,8 +180,17 @@ export class Traffic {
     ped.p.root.position.set(ped.x, this.world.groundAt(ped.x, ped.z), ped.z); ped.p.root.rotation.y = ped.h;
   }
 
+  /** Takes drivers off the road, or brings them back, where the player cannot see it happen. */
+  match(player) {
+    const drivers = this.vehicles.filter((v) => v.ai || v.away), out = drivers.filter((v) => !v.away), want = Math.round(clamp(this.density, 0, 1) * this.counts.cars);
+    if (out.length > want) { const v = out.find((c) => (c.x - player.x) ** 2 + (c.z - player.z) ** 2 > 200 * 200); if (v) { v.away = true; v.ai = null; v.asleep = true; v.vx = v.vz = 0; v.place(1e6 + v.uid * 50, 1e6, 0); v.group.visible = false; } }
+    else if (out.length < want) { const v = drivers.find((c) => c.away); if (v) { this.addDriver(v, player, 200, 330); if (v.ai) v.away = false; } }
+  }
+
   update(dt, time, player, night) {
+    this.matchT = (this.matchT || 0) - dt; if (this.matchT <= 0) { this.matchT = 0.5; this.match(player); }
     for (const v of this.vehicles) {
+      if (v.away) continue;
       const d2 = (v.x - player.x) ** 2 + (v.z - player.z) ** 2;
       v.group.visible = d2 < 190 * 190;
       v.lights = night > 0.35;

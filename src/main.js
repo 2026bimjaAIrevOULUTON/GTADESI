@@ -16,6 +16,8 @@ import { loadCharacter, makePerson } from './entities/rig.js';
 import { Traffic } from './entities/traffic.js';
 import { collideVehicles } from './entities/vehicle.js';
 import { Hud, Menu } from './ui/hud.js';
+import { Live } from './live/index.js';
+import { Overhead } from './live/overhead.js';
 
 const TEST = /[?&#]test/.test(location.href);
 const SAVE_KEY = 'gtadesi.save.v1';
@@ -33,7 +35,7 @@ const store = {
 
 async function boot() {
   const saved = store.load();
-  const settings = { quality: 2, volume: 0.8, vibration: true, sensitivity: 1, invertY: false, ...(saved.settings || {}) };
+  const settings = { quality: 2, volume: 0.8, vibration: true, sensitivity: 1, invertY: false, live: true, weather: 0, clock: false, ...(saved.settings || {}) };
   // ?quality=0..3 picks a preset for one run, for comparing them.
   const forced = new URLSearchParams(location.search).get('quality');
   if (forced !== null && QUALITY[+forced]) settings.quality = +forced;
@@ -67,6 +69,8 @@ async function boot() {
   const home = cast.home && makePerson(homePack, { skin: 0xb9805a, top: 0xc75b7a, legs: 0xe9e2d0, kurta: true, longHair: true, height: 0.95, shoes: 0xd8d2c6 });
   if (home) { const T = world.tower, [hx, hz] = T.toWorld(7.4, 5.2); home.root.position.set(hx, T.levelY(7), hz); home.root.rotation.y = T.heading + 2.6; scene.add(home.root); }
   const input = new Input(canvas), audio = new Audio(), hud = new Hud(THEME, world);
+  // Tests pick their own feed address, so an automated run never goes online by accident.
+  const live = new Live(scene, { sky, traffic, settings, base: TEST ? new URLSearchParams(location.search).get('feed') : THEME.liveFeed });
   const post = createPost(renderer, scene, camera, Q.smooth, Q.ao);
   const R = rng(Date.now() & 0xffff);
 
@@ -106,16 +110,20 @@ async function boot() {
     input.vibration = settings.vibration; input.sensitivity = settings.sensitivity; input.invertY = settings.invertY; audio.setVolume(settings.volume);
     const q = QUALITY[settings.quality]; state.ratio = q.ratio; sky.setShadowSize(q.shadow); post.bloom.enabled = q.bloom; resize();
     if (what === 'quality') hud.toast('Some graphics changes apply the next time you open the game.');
-    persist();
+    live.tick = 0; persist();
   };
   const persist = () => store.save({ settings, cash: state.cash, hour: state.hour, runs: state.runs, x: player.vehicle ? player.vehicle.x : player.x, z: player.vehicle ? player.vehicle.z : player.z });
   const resume = () => { state.paused = false; state.started = true; menu.hide(); audio.start(); audio.suspend(false); input.lockPointer(); document.body.classList.add('playing'); };
-  const pause = () => { if (!state.started) return; THEME.perf = `${Math.round(state.fps)} frames a second on ${QUALITY[settings.quality].name}`; state.paused = true; menu.show('pause'); audio.suspend(true); input.unlockPointer(); document.body.classList.remove('playing'); persist(); };
+  const pause = () => { if (!state.started) return; city.hide(); THEME.perf = `${Math.round(state.fps)} frames a second on ${QUALITY[settings.quality].name}`; state.paused = true; menu.show('pause'); audio.suspend(true); input.unlockPointer(); document.body.classList.remove('playing'); persist(); };
   const menu = new Menu(THEME, settings, {
     play: () => { resume(); hud.toast('You are home. Take the lift or the stairs down, then follow the orange beam.'); },
     resume, settings: applySettings, tick: () => audio.tick(), rumble: () => input.rumble(0.6, 0.6, 180),
     reset: () => { if (player.vehicle) player.exit(scene); player.place(world.spawn.x, world.spawn.z, world.spawn.h, world.spawn.y); resume(); },
   });
+  menu.credits = () => live.credits;
+  // The city from above: the game holds still while it is open, the sky keeps moving.
+  const city = new Overhead(THEME, world, live, () => { city.hide(); resume(); });
+  const openCity = () => { state.paused = true; audio.suspend(true); input.unlockPointer(); document.body.classList.remove('playing'); city.show(player, errand.spot ? [{ x: errand.spot.x, z: errand.spot.z, color: errand.stage ? '#19d3c5' : '#ffa51f' }] : []); };
   input.onDeviceChange = (pad) => hud.setPad(pad);
   input.onPad = (on, id) => {
     const name = /dualsense|0ce6|0df2/i.test(id) ? 'DualSense' : /dualshock|09cc|05c4|wireless controller/i.test(id) ? 'PlayStation controller' : /xbox|xinput/i.test(id) ? 'Xbox controller' : 'Game controller';
@@ -140,8 +148,9 @@ async function boot() {
   let stepAcc = 0, lampTick = 0, saveTick = 0, slowFrames = 0, override = null;
 
   function simulate(dt, a, hit) {
-    state.time += dt; state.hour = (state.hour + (dt * THEME.minutesPerSecond) / 60) % 24;
-    if (hit.time) { state.hour = (state.hour + 3) % 24; hud.toast('Three hours later'); }
+    state.time += dt; state.hour = live.clock ?? (state.hour + (dt * THEME.minutesPerSecond) / 60) % 24;
+    if (hit.time && settings.clock) hud.toast('The clock follows real Noida time. Change it in Settings to skip ahead.');
+    else if (hit.time) { state.hour = (state.hour + 3) % 24; hud.toast('Three hours later'); }
     const v = player.vehicle;
     world.update(dt);
     if (world.tower.lift.arrived) { world.tower.lift.arrived = false; audio.chime(true); }
@@ -250,7 +259,7 @@ async function boot() {
 
   function updateHud(a) {
     const v = player.vehicle, near = !v && nearest(), liftAct = !v && world.tower.liftAction(player.x, player.z, player.y);
-    const prompts = liftAct ? [['use', liftAct.label], ['run', 'Run']] : v ? [['use', 'Get out'], ['handbrake', 'Handbrake'], ['horn', 'Horn'], ['radio', 'Radio']] : [...(near ? [['use', `Drive the ${near.T.name.toLowerCase()}`]] : []), ['run', 'Run'], ['jump', 'Jump']];
+    const prompts = liftAct ? [['use', liftAct.label], ['run', 'Run']] : v ? [['use', 'Get out'], ['handbrake', 'Handbrake'], ['horn', 'Horn'], ['radio', 'Radio']] : [...(near ? [['use', `Drive the ${near.T.name.toLowerCase()}`]] : []), ['run', 'Run'], ['jump', 'Jump'], ['city', 'City from above']];
     const d = errand.spot ? Math.round(Math.hypot(errand.spot.x - player.x, errand.spot.z - player.z)) : 0;
     hud.update({
       district: world.district(player.x, player.z), street: world.placeName(player.x, player.z, player.y), hour: state.hour, cash: state.cash, driving: !!v, kmh: v ? v.speed * 3.6 : 0, rev: v ? clamp(Math.abs(v.forward) / v.T.top, 0, 1) : 0,
@@ -264,7 +273,9 @@ async function boot() {
     const a = input.poll(), hit = input.hit;
     if (override) Object.assign(a, override.a), Object.assign(hit, override.hit || {});
     if (menu.open) menu.input(hit);
+    else if (city.open) city.input(a, hit, dt, input.usingPad, input.keys);
     else if (hit.pause) pause();
+    else if (hit.city && !state.paused) openCity();
     if (!state.paused) {
       stepAcc = Math.min(stepAcc + dt, 0.1);
       let first = true;
@@ -275,7 +286,7 @@ async function boot() {
       if (v && v.slip > 0.5 && v.speed > 6) input.rumble(0.25, 0, 60);
       if (player.stepSound) audio.step(player.speed > 3);
       const honk = traffic.vehicles.some((c) => c.ai?.honk && (c.x - player.x) ** 2 + (c.z - player.z) ** 2 < 1600);
-      audio.update({ driving: !!v, rev: v ? Math.abs(v.forward) / v.T.top : 0, throttle: v ? v.throttle : 0, speed: v ? v.speed : 0, slip: v ? v.slip : 0, horn: (v && a.horn) || honk, night: sky.night });
+      audio.update({ driving: !!v, rev: v ? Math.abs(v.forward) / v.T.top : 0, throttle: v ? v.throttle : 0, speed: v ? v.speed : 0, slip: v ? v.slip : 0, horn: (v && a.horn) || honk, night: sky.night, rain: live.fx?.rain, indoors: world.indoors(player.x, player.z, player.y) });
       updateCamera(dt, a); updateHud(a);
       saveTick += dt; if (saveTick > 20) { saveTick = 0; persist(); }
     } else if (!state.started) {
@@ -284,12 +295,14 @@ async function boot() {
       state.time += dt; traffic.update(dt, state.time, player, sky.night); for (const c of traffic.vehicles) c.step(dt, world); collideVehicles(traffic.vehicles);
       player.person.animate(dt, 0, 'ground');
     }
+    if (settings.clock) state.hour = live.clock;
+    live.update(dt, state.hour, state.time, camera, world.indoors(camera.position.x, camera.position.z, camera.position.y - 1.5)); city.draw(dt, performance.now() / 1000, input.usingPad);
     sky.update(state.hour, state.time, state.started ? player : camera.position);
     const focus = state.started ? player : world.tower;
     world.stream(focus.x, focus.z); view.update(focus.x, focus.z); view.setNight(sky.night); boards.update(sky.night);
     if (home && Math.abs(player.y - home.root.position.y) < 6) home.animate(dt, 0, 'ground');
     towerView.update(dt, sky.night); updateLights(dt); air.update(state.time, sky.night, camera, state.started && world.indoors(player.x, player.z, player.y));
-    if (render) { renderer.info.reset(); post.render(state.time, sky.night, player.vehicle ? clamp(player.vehicle.speed / 45, 0, 1) : 0); }
+    if (render && !city.open) { renderer.info.reset(); post.render(state.time, sky.night, player.vehicle ? clamp(player.vehicle.speed / 45, 0, 1) : 0); }
   }
 
   applySettings();
@@ -297,7 +310,7 @@ async function boot() {
 
   if (TEST) {
     // Hooks for automated checks: the clock only moves when a test steps it.
-    window.__game = { THREE, tower: world.tower, home, packs: { player: playerPack, home: homePack }, view, boards, spots, camera, state, player, traffic, world, sky, settings, renderer, errand, post, menu, input,
+    window.__game = { THREE, tower: world.tower, home, packs: { player: playerPack, home: homePack }, view, boards, spots, camera, state, player, traffic, world, sky, settings, renderer, errand, post, menu, input, live, city,
       play: () => { resume(); },
       step: (n = 1, dt = 1 / 60, a = {}, hit = {}) => { for (let i = 0; i < n; i++) { override = { a, hit: i === 0 ? hit : {} }; frame(dt, false); } override = null; },
       render: () => { frame(0, true); return renderer.info.render; },
