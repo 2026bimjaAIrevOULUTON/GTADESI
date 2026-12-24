@@ -15,6 +15,14 @@
 |---|---|
 | [esbuild](https://github.com/evanw/esbuild) 0.28.2 | MIT |
 
+## Character sources
+
+| Source | Licence | Use |
+|---|---|---|
+| MakeHuman base mesh and shape targets | CC0 | Starting body and face shapes for every character; reshaped, textured and dressed by `tools/characters`. Not stored in this repository. |
+| CMU Graphics Lab Motion Capture Database (mocap.cs.cmu.edu), BVH conversion | Free to use, including in commercial products; the data itself may not be resold. Created with funding from NSF EIA-0196217. | Body motion for the clips (idle, walk, run, sit, talk, laugh, wave, dance), retargeted by `tools/characters/motion.py`. |
+| MediaPipe Face Landmarker | Apache-2.0 | Build-time only: measures the reference sheets to fit each face. |
+
 ## Reference projects that were reviewed
 
 These were supplied as reference material. None of their code or assets is in this repository, apart from the colour ramp listed above.
