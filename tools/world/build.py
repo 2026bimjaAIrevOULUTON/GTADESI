@@ -782,7 +782,7 @@ def main():
         "features": landmark_features(written, roads) + estates["features"],
         "estates": estates["index"],
         "sector76": {
-            "towers": towers, "parts": parts, "features": features,
+            "towers": towers, "parts": parts, "clear": [[a - 1, -6, b + 1, 20] for a, b in sector76.KEEP_CLEAR], "features": features,
             "outline": np.round(shapely.get_coordinates(shapely.simplify(lawn[0].exterior, 1)), 1).tolist() if lawn else [], "eTower": sector76.E_TOWER,
             "gates": [{"number": n, "x": x, "z": z, "numberStatus": st, **gate_facing(x, z, roads)} for n, x, z, st in sector76.GATES],
             "shops": [{"kind": k, "market": m, "x": x, "z": z} for k, m, x, z in sector76.SHOPS]},

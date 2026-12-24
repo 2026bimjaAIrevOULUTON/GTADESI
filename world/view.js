@@ -600,7 +600,8 @@ export class WorldView {
     const T = this.THREE, W = this.world, trees = [], palms = [], lamps = [];
     const free = (x, z, r) => !W.collide(x, z, r).length;
     const kept = (W.index.sector76?.features || []).filter((f) => ["pool", "court", "play", "sand", "pavilion"].includes(f.kind));
-    const clear = (x, z) => !kept.some((f) => Math.abs(x - f.x) < f.w / 2 + 3.5 && Math.abs(z - f.z) < f.d / 2 + 3.5);
+    const empty = W.index.sector76?.clear || [];
+    const clear = (x, z) => !empty.some((b) => x > b[0] && z > b[1] && x < b[2] && z < b[3]) && !kept.some((f) => Math.abs(x - f.x) < f.w / 2 + 3.5 && Math.abs(z - f.z) < f.d / 2 + 3.5);
     const offRoad = (x, z, m) => { const n = W.nearestRoad(x, z, 14); return !n || n.distance > n.width / 2 + m; };
     for (const r of t.roads) {
       if (r.cls > 6 || r.link) continue;
@@ -609,8 +610,8 @@ export class WorldView {
         const x = r.pts[i], z = r.pts[i + 1], ex = r.pts[i + 2] - x, ez = r.pts[i + 3] - z, l = Math.hypot(ex, ez), dx = ex / l, dz = ez / l;
         for (; next < l; next += 7, k++) {
           const side = k % 2 ? 1 : -1, px = x + dx * next, pz = z + dz * next;
-          if (k % 5 === 0) { const o = r.width / 2 + 0.6, ax = px + dz * o * side, az = pz - dx * o * side; if (offRoad(ax, az, 0.2) && free(ax, az, 0.2)) lamps.push([ax, az, Math.atan2(-dz * side, dx * side)]); }
-          else if (hash(px, pz) > (r.cls <= 4 ? 0.35 : 0.72) && trees.length < 900) { const o = r.width / 2 + 1.5, ax = px + dz * o * side, az = pz - dx * o * side; if (offRoad(ax, az, 0.9) && free(ax, az, 0.9)) (r.cls >= 5 && this._inSociety(ax, az) ? palms : trees).push([ax, az]); }
+          if (k % 5 === 0) { const o = r.width / 2 + 0.6, ax = px + dz * o * side, az = pz - dx * o * side; if (offRoad(ax, az, 0.2) && free(ax, az, 0.2) && clear(ax, az)) lamps.push([ax, az, Math.atan2(-dz * side, dx * side)]); }
+          else if (hash(px, pz) > (r.cls <= 4 ? 0.35 : 0.72) && trees.length < 900) { const o = r.width / 2 + 1.5, ax = px + dz * o * side, az = pz - dx * o * side; if (offRoad(ax, az, 0.9) && free(ax, az, 0.9) && clear(ax, az)) (r.cls >= 5 && this._inSociety(ax, az) ? palms : trees).push([ax, az]); }
         }
         next -= l;
       }

@@ -37,6 +37,7 @@ for (const [name, [x, z]] of Object.entries(index.places)) {
   console.log(`ok ${name}: ${buildings} buildings, ${roads} road pieces, ${blocked}/${points} blocked`);
 }
 
+const s0 = index.sector76;
 // Well-known places: every board hangs on a wall, and food carts and the party plaza keep off the roads.
 assert.ok(index.signs.length >= 30, `${index.signs.length} boards`);
 for (const [x, z] of [[-6085, 200], [-440, -720], [-1850, -5050]]) {
@@ -54,6 +55,7 @@ for (const e of index.estates) {
   const n = p.nearestRoad(e.gate[0], e.gate[1], 30, 8); assert.ok(n && n.distance < 2.5, `${e.name} driveway reaches the gate`);
 }
 assert.ok(index.estates.length === 2 && Math.hypot(index.estates[0].x - index.estates[1].x, index.estates[0].z - index.estates[1].z) > 1000, "two estates, over a kilometre apart");
+for (const b of s0.clear) for (const q of [...index.signs, ...index.features]) assert.ok(!(q.x > b[0] && q.x < b[2] && q.z > b[1] && q.z < b[3]), `${q.text || q.kind} keeps off the mission pavement`);
 console.log("ok landmarks");
 
 // Sector 76: the society is there, and a person can walk in through every gate.

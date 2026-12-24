@@ -24,7 +24,7 @@ CLUBS = ["DO BAJE", "TOTA ROOM", "KOHRA BAR", "CHHAT PE", "OONCHI AWAAZ", "SIDE 
 # Sector 76 market boards: name, and a point just in front of the wall it hangs on
 SHOPS = [
     ("AADHA INCH TAILORS", -322, 12), 
-    ("DO COPY PHOTOSTAT", -284, 9), ("GEYSER WALA", -256, 7), ("ZERO DUE MOBILE REPAIR", -222, 4), ("DHOBI DRY CLEANERS", -205, 3),
+    ("DO COPY PHOTOSTAT", -284, 9), ("GEYSER WALA", -270, 8), ("ZERO DUE MOBILE REPAIR", -222, 4), ("DHOBI DRY CLEANERS", -205, 3),
     ("THANDA DOODH DAIRY", -180, -192), ("GARAM SAMOSA CORNER", -160, -186), ("RAAT RANI CHEMIST", -150, -207),
 ]
 # The mission code has its own boutique, flower stall and tailor at x -232 to -260; keep clear of them.
