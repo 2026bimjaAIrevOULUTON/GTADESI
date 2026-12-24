@@ -34,6 +34,7 @@ Pair the DualSense or DualShock 4 with your computer the usual way (Bluetooth or
 
 ## What is in the prototype
 
+- You start at home: on the balcony of a 7th floor flat in Tower E, with a furnished flat behind you, a corridor, a working lift, a full staircase and a ground floor lobby. The tower stands in a gated society with a garden and parking.
 - A 5 by 5 block district: housing towers, an office quarter, market streets with shopfronts, a park, a fuel station, a construction site and an elevated metro line with a train.
 - Walking, running and jumping in third person.
 - Five vehicles to drive: hatchback, sedan, SUV, auto and city bus, with handbrake slides, collisions and controller vibration.
@@ -42,6 +43,8 @@ Pair the DualSense or DualShock 4 with your computer the usual way (Bluetooth or
 - A delivery run to give you something to do: follow the beam, pick up the parcel, deliver it, get paid.
 - Sound made in the browser: engine, tyres, horns, footsteps, city hum and two radio stations of original generated music.
 - Settings and progress saved in the browser.
+
+The district is still a generic stand-in. The real Sector 76 layout is being prepared separately and will replace it.
 
 Not in yet: accounts, online and local co-op, story missions, interiors, and the real NCR map. Those come next.
 
@@ -62,6 +65,7 @@ npm run test:browser # plays the built game in headless Chromium
 | `src/theme.js` | Title, names, signs, colours, cast. Restyle the game here. |
 | `src/world/layout.js` | The city as plain data: blocks, buildings, lanes, signals, obstacles. No graphics code. |
 | `src/world/index.js` | The single object gameplay talks to (`groundAt`, `collide`, `raycast`, `streetName`). A generated or streamed world can replace it. |
+| `src/world/tower.js`, `towerview.js` | The walk-in tower: floors, stairs, lift, flat and furniture as plain boxes, then the code that draws them. Position and heading are parameters, so it can be placed on a real footprint. |
 | `src/world/city.js`, `textures.js`, `sky.js` | Graphics for the city. Geometry is kept very light and merged; detail comes from textures painted at start-up. |
 | `src/entities/` | Vehicle physics and models, the player, traffic and pedestrians. |
 | `src/core/` | Input (keyboard, mouse, controller), sound, collisions, final picture effects. |

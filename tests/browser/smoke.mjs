@@ -22,10 +22,18 @@ const r = await p.evaluate(() => {
   const g = window.__game, pl = g.player, out = {};
   g.play(); g.step(30);
   out.draw = { ...g.render() };
-  const x0 = pl.x, z0 = pl.z; g.look(Math.PI, 0.2);
-  g.step(90, 1 / 60, { moveY: 1, moveX: 0, run: true }); out.walked = Math.hypot(pl.x - x0, pl.z - z0);
-  g.step(60, 1 / 60, { moveY: -1, moveX: 0 }); g.step(40);
+  out.start = document.querySelector('#hud .street').textContent;
+  const x0 = pl.x, z0 = pl.z; g.look(g.tower.heading + Math.PI, 0.2);
+  g.step(150, 1 / 60, { moveY: 1, moveX: 0 }); out.walked = Math.hypot(pl.x - x0, pl.z - z0);
+  g.step(2); out.indoors = document.querySelector('#hud .street').textContent;
+  // Ride the lift down.
+  const [lx, lz] = g.tower.toWorld(-2.8, -2.2); pl.place(lx, lz, 0, g.tower.levelY(7));
+  g.step(2); g.step(1, 1 / 60, {}, { use: true }); g.step(900); out.liftY = pl.y;
+  // Then out to the car parked in front of the tower.
+  const car = g.world.spawn.car; pl.place(car.x + 2, car.z, 0, 0.16); g.step(5);
   g.step(1, 1 / 60, {}, { use: true }); out.inCar = !!pl.vehicle;
+  g.step(60, 1 / 60, { throttle: 0, brake: 1, steer: 0 }); g.step(60, 1 / 60, { throttle: 0, brake: 0, steer: 0, handbrake: true });
+  const [gx, gz] = [g.world.layout.gates[0].x, g.world.layout.gates[0].z]; pl.vehicle.place(gx, gz + 9.3, Math.PI / 2); g.step(2);
   g.step(240, 1 / 60, { throttle: 1, brake: 0, steer: 0 }); out.kmh = pl.vehicle.speed * 3.6;
   const h0 = pl.vehicle.h; g.step(30, 1 / 60, { throttle: 0.3, steer: 1 }); out.turnedRight = pl.vehicle.h < h0;
   g.step(600, 1 / 60, { throttle: 0, brake: 0, steer: 0, handbrake: true }); out.stopped = pl.vehicle.speed;
@@ -41,7 +49,9 @@ const r = await p.evaluate(() => {
 await browser.close();
 console.log(JSON.stringify(r, null, 1));
 assert.deepEqual(errors, []);
-assert.ok(r.walked > 5, 'player walks');
+assert.equal(r.start, 'Home · Balcony'); assert.equal(r.indoors, 'Home');
+assert.ok(r.walked > 3, 'player walks');
+assert.ok(Math.abs(r.liftY - 0.18) < 0.01, 'lift reaches the ground floor');
 assert.ok(r.inCar, 'player gets into the car');
 assert.ok(r.kmh > 40, 'car accelerates');
 assert.ok(r.turnedRight, 'steering right turns right');

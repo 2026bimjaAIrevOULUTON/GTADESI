@@ -8,6 +8,7 @@ import { createWorld } from './world/index.js';
 import { makeTextures } from './world/textures.js';
 import { buildCity } from './world/city.js';
 import { Sky } from './world/sky.js';
+import { buildTower } from './world/towerview.js';
 import { Player } from './entities/player.js';
 import { Traffic } from './entities/traffic.js';
 import { collideVehicles } from './entities/vehicle.js';
@@ -16,9 +17,9 @@ import { Hud, Menu } from './ui/hud.js';
 const TEST = /[?&#]test/.test(location.href);
 const SAVE_KEY = 'gtadesi.save.v1';
 const QUALITY = [
-  { ratio: 0.8, shadow: 1024, bloom: false, cars: 14, peds: 14, parkedSkip: 3, lamps: 2 },
-  { ratio: 1, shadow: 2048, bloom: true, cars: 22, peds: 24, parkedSkip: 2, lamps: 4 },
-  { ratio: 1.5, shadow: 4096, bloom: true, cars: 28, peds: 34, parkedSkip: 1, lamps: 6 },
+  { ratio: 0.8, shadow: 1024, smooth: 0, bloom: false, cars: 14, peds: 14, parkedSkip: 3, lamps: 2 },
+  { ratio: 1, shadow: 2048, smooth: 4, bloom: true, cars: 22, peds: 24, parkedSkip: 2, lamps: 4 },
+  { ratio: 1.5, shadow: 4096, smooth: 4, bloom: true, cars: 28, peds: 34, parkedSkip: 1, lamps: 6 },
 ];
 const store = {
   load() { try { return JSON.parse(localStorage.getItem(SAVE_KEY)) || {}; } catch { return {}; } },
@@ -38,23 +39,26 @@ async function boot() {
 
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(60, 1, 0.15, 900);
-  const world = createWorld(THEME), tex = await makeTextures(THEME);
+  const world = createWorld(THEME), tex = await makeTextures(THEME, world.tower);
   const uniforms = { night: { value: 0 } };
   const city = buildCity(world.layout, tex, THEME, uniforms); scene.add(city.root);
+  const towerView = buildTower(world.tower, tex, uniforms); scene.add(towerView.group);
   const sky = new Sky(scene, renderer);
   const player = new Player(THEME, world); scene.add(player.group);
   const traffic = new Traffic(scene, world, THEME, tex, Q);
   const input = new Input(canvas), audio = new Audio(), hud = new Hud(THEME, world);
-  const post = createPost(renderer, scene, camera);
+  const post = createPost(renderer, scene, camera, Q.smooth);
   const R = rng(Date.now() & 0xffff);
 
   // A few real lights that hop to whichever street lamps are nearest, plus the player's headlights.
-  const lampLights = Array.from({ length: QUALITY[2].lamps }, () => { const l = new THREE.PointLight(0xffb469, 0, 26, 1.5); scene.add(l); return l; });
+  const lampLights = Array.from({ length: Q.lamps }, () => { const l = new THREE.PointLight(0xffb469, 0, 26, 1.5); scene.add(l); return l; });
+  const LAMP = new THREE.Color(0xffb469), ROOM = new THREE.Color(0xffe6c4);
+  const roomLights = world.tower.lights.map((l) => { const [wx, wz] = world.tower.toWorld(l.x, l.z); return new THREE.Vector3(wx, l.y, wz); });
   const headlight = new THREE.SpotLight(0xfff1d6, 0, 70, 0.55, 0.7, 1.2); scene.add(headlight, headlight.target);
 
   // ---------- state ----------
   const state = { time: 0, hour: saved.hour ?? THEME.startHour, cash: saved.cash ?? 0, paused: true, started: false, camYaw: world.spawn.h, camPitch: 0.16, camDist: 0, camMode: 0, lookIdle: 9, fps: 60, ratio: Q.ratio, runs: saved.runs ?? 0 };
-  player.place(saved.x ?? world.spawn.x, saved.z ?? world.spawn.z, world.spawn.h);
+  player.place(world.spawn.x, world.spawn.z, world.spawn.h, world.spawn.y);
   // A car waiting at the kerb next to the start point.
   const starter = traffic.spawn('sedan', world.spawn.car.x, world.spawn.car.z, world.spawn.car.h); starter.parked = true;
 
@@ -78,16 +82,16 @@ async function boot() {
   const applySettings = (what) => {
     input.vibration = settings.vibration; input.sensitivity = settings.sensitivity; input.invertY = settings.invertY; audio.setVolume(settings.volume);
     const q = QUALITY[settings.quality]; state.ratio = q.ratio; sky.setShadowSize(q.shadow); post.bloom.enabled = q.bloom; resize();
-    if (what === 'quality') hud.toast('Traffic and crowd size change the next time you open the game.');
+    if (what === 'quality') hud.toast('Some graphics changes apply the next time you open the game.');
     persist();
   };
   const persist = () => store.save({ settings, cash: state.cash, hour: state.hour, runs: state.runs, x: player.vehicle ? player.vehicle.x : player.x, z: player.vehicle ? player.vehicle.z : player.z });
   const resume = () => { state.paused = false; state.started = true; menu.hide(); audio.start(); audio.suspend(false); input.lockPointer(); document.body.classList.add('playing'); };
   const pause = () => { if (!state.started) return; state.paused = true; menu.show('pause'); audio.suspend(true); input.unlockPointer(); document.body.classList.remove('playing'); persist(); };
   const menu = new Menu(THEME, settings, {
-    play: () => { resume(); hud.toast(`Walk to the car, or follow the orange beam for a delivery run.`); },
+    play: () => { resume(); hud.toast('You are home. Take the lift or the stairs down, then follow the orange beam.'); },
     resume, settings: applySettings, tick: () => audio.tick(), rumble: () => input.rumble(0.6, 0.6, 180),
-    reset: () => { if (player.vehicle) player.exit(scene); player.place(world.spawn.x, world.spawn.z, world.spawn.h); resume(); },
+    reset: () => { if (player.vehicle) player.exit(scene); player.place(world.spawn.x, world.spawn.z, world.spawn.h, world.spawn.y); resume(); },
   });
   input.onDeviceChange = (pad) => hud.setPad(pad);
   input.onPad = (on, id) => {
@@ -116,7 +120,11 @@ async function boot() {
     state.time += dt; state.hour = (state.hour + (dt * THEME.minutesPerSecond) / 60) % 24;
     if (hit.time) { state.hour = (state.hour + 3) % 24; hud.toast('Three hours later'); }
     const v = player.vehicle;
-    if (hit.use) {
+    world.update(dt);
+    if (world.tower.lift.arrived) { world.tower.lift.arrived = false; audio.chime(true); }
+    const liftAct = !v && world.tower.liftAction(player.x, player.z, player.y);
+    if (hit.use && liftAct) { liftAct.go(); audio.door(); }
+    else if (hit.use) {
       if (v) { if (v.speed < 3) { if (player.exit(scene)) audio.door(); else hud.toast('No room to get out here'); } else hud.toast('Slow down to get out'); }
       else { const n = nearest(); if (n) { player.enter(n); n.parked = false; audio.door(); state.lookIdle = 9; } }
     }
@@ -165,15 +173,17 @@ async function boot() {
       fov = 58 + clamp(sp / 45, 0, 1) * 20;
       camTarget.set(v.x, v.y + height, v.z);
     } else {
-      dist = [3.5, 5.2, 2.4][state.camMode]; camTarget.set(player.x, player.y + 1.52, player.z);
+      const inside = world.indoors(player.x, player.z, player.y);
+      dist = inside ? [2.3, 2.9, 1.6][state.camMode] : [3.5, 5.2, 2.4][state.camMode]; if (inside) fov = 66; camTarget.set(player.x, player.y + 1.52, player.z);
       camTarget.x += Math.cos(yaw) * -0.32; camTarget.z -= Math.sin(yaw) * -0.32; // look over the right shoulder
     }
     dir.set(-Math.sin(yaw) * Math.cos(state.camPitch), Math.sin(state.camPitch), -Math.cos(yaw) * Math.cos(state.camPitch));
     const free = world.raycast(camTarget, dir, dist);
     state.camDist = free < state.camDist ? free : lerp(state.camDist, free, damp(5, dt));
     camPos.copy(camTarget).addScaledVector(dir, Math.max(0.5, state.camDist - 0.15));
-    camPos.y = Math.max(camPos.y, world.groundAt(camPos.x, camPos.z) + 0.25);
+    camPos.y = Math.max(camPos.y, world.groundAt(camPos.x, camPos.z, camPos.y + 0.3) + 0.25);
     camera.position.copy(camPos); camera.lookAt(camTarget);
+    if (!v) player.group.visible = state.camDist > 0.8; // do not fill the screen with the back of a head in tight rooms
     if (Math.abs(camera.fov - fov) > 0.05) { camera.fov += (fov - camera.fov) * damp(4, dt); camera.updateProjectionMatrix(); }
   }
 
@@ -183,21 +193,27 @@ async function boot() {
     lampTick -= dt;
     if (lampTick <= 0) {
       lampTick = 0.25; const n = QUALITY[settings.quality].lamps, f = tmp.set(player.x + Math.sin(state.camYaw) * 8, 0, player.z + Math.cos(state.camYaw) * 8);
-      const near = city.lampPts.map((p) => [(p.x - f.x) ** 2 + (p.z - f.z) ** 2, p]).sort((p, q) => p[0] - q[0]);
-      lampLights.forEach((l, i) => { if (i < n && night > 0.05) { l.position.copy(near[i][1]); l.intensity = night * 34; l.visible = true; } else l.visible = false; });
+      // Indoors the same few lights become ceiling lights; outdoors they sit on the nearest street lamps.
+      if (world.indoors(player.x, player.z, player.y)) {
+        const near = roomLights.map((p) => [(p.x - player.x) ** 2 + (p.z - player.z) ** 2 + ((p.y - player.y - 2.5) * 3) ** 2, p]).sort((p, q) => p[0] - q[0]);
+        lampLights.forEach((l, i) => { l.position.copy(near[i][1]); l.color.copy(ROOM); l.distance = 13; l.intensity = 16; });
+      } else {
+        const near = city.lampPts.map((p) => [(p.x - f.x) ** 2 + (p.z - f.z) ** 2, p]).sort((p, q) => p[0] - q[0]);
+        lampLights.forEach((l, i) => { l.position.copy(near[i][1]); l.color.copy(LAMP); l.distance = 26; l.intensity = i < n ? night * 34 : 0; });
+      }
     }
     const v = player.vehicle;
-    if (v && v.lights) { headlight.visible = true; headlight.intensity = 520; headlight.position.set(v.x + Math.sin(v.h) * (v.T.len / 2), v.y + 0.75, v.z + Math.cos(v.h) * (v.T.len / 2)); headlight.target.position.set(v.x + Math.sin(v.h) * 30, 0, v.z + Math.cos(v.h) * 30); }
-    else headlight.visible = false;
+    if (v && v.lights) { headlight.intensity = 520; headlight.position.set(v.x + Math.sin(v.h) * (v.T.len / 2), v.y + 0.75, v.z + Math.cos(v.h) * (v.T.len / 2)); headlight.target.position.set(v.x + Math.sin(v.h) * 30, 0, v.z + Math.cos(v.h) * 30); }
+    else headlight.intensity = 0;
     ring.rotation.y += dt * 0.8; marker.scale.y = 1; beamMat.opacity = 0.13 + 0.05 * Math.sin(state.time * 3);
   }
 
   function updateHud(a) {
-    const v = player.vehicle, near = !v && nearest();
-    const prompts = v ? [['use', 'Get out'], ['handbrake', 'Handbrake'], ['horn', 'Horn'], ['radio', 'Radio']] : [...(near ? [['use', `Drive the ${near.T.name.toLowerCase()}`]] : []), ['run', 'Run'], ['jump', 'Jump']];
+    const v = player.vehicle, near = !v && nearest(), liftAct = !v && world.tower.liftAction(player.x, player.z, player.y);
+    const prompts = liftAct ? [['use', liftAct.label], ['run', 'Run']] : v ? [['use', 'Get out'], ['handbrake', 'Handbrake'], ['horn', 'Horn'], ['radio', 'Radio']] : [...(near ? [['use', `Drive the ${near.T.name.toLowerCase()}`]] : []), ['run', 'Run'], ['jump', 'Jump']];
     const d = errand.spot ? Math.round(Math.hypot(errand.spot.x - player.x, errand.spot.z - player.z)) : 0;
     hud.update({
-      street: world.streetName(player.x, player.z), hour: state.hour, cash: state.cash, driving: !!v, kmh: v ? v.speed * 3.6 : 0, rev: v ? clamp(Math.abs(v.forward) / v.T.top, 0, 1) : 0,
+      street: world.placeName(player.x, player.z, player.y), hour: state.hour, cash: state.cash, driving: !!v, kmh: v ? v.speed * 3.6 : 0, rev: v ? clamp(Math.abs(v.forward) / v.T.top, 0, 1) : 0,
       car: v ? v.T.name : '', radio: audio.radioOn ? ['Raat FM', 'Bijli Beats'][audio.station] : '', prompts, player,
       task: errand.stage === 0 ? `Delivery run: collect the parcel · ${d} m` : `Deliver the parcel · ${d} m · ${THEME.currency}${errand.pay}`,
       blips: errand.spot ? [{ x: errand.spot.x, z: errand.spot.z, color: errand.stage ? '#19d3c5' : '#ffa51f' }] : [],
@@ -229,7 +245,7 @@ async function boot() {
       player.person.animate(dt, 0, 'ground');
     }
     sky.update(state.hour, state.time, state.started ? player : camera.position);
-    city.update(state.time, sky.night, dt); updateLights(dt);
+    city.update(state.time, sky.night, dt); towerView.update(dt, sky.night); updateLights(dt);
     if (render) { renderer.info.reset(); post.render(state.time, sky.night, player.vehicle ? clamp(player.vehicle.speed / 45, 0, 1) : 0); }
   }
 
@@ -238,7 +254,7 @@ async function boot() {
 
   if (TEST) {
     // Hooks for automated checks: the clock only moves when a test steps it.
-    window.__game = { state, player, traffic, world, sky, settings, renderer, errand, post, menu, input,
+    window.__game = { tower: world.tower, state, player, traffic, world, sky, settings, renderer, errand, post, menu, input,
       play: () => { resume(); },
       step: (n = 1, dt = 1 / 60, a = {}, hit = {}) => { for (let i = 0; i < n; i++) { override = { a, hit: i === 0 ? hit : {} }; frame(dt, false); } override = null; },
       render: () => { frame(0, true); return renderer.info.render; },

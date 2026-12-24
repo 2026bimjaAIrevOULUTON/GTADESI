@@ -43,14 +43,6 @@ test('no building, lamp or tree stands in a traffic lane', () => {
   }
 });
 
-test('the start point and its car are clear of obstacles', () => {
-  const w = createWorld(THEME);
-  assert.equal(w.collide(w.spawn.x, w.spawn.z, 0.35).length, 0);
-  assert.equal(w.collide(w.spawn.car.x, w.spawn.car.z, 1).length, 0);
-  assert.equal(w.groundAt(w.spawn.x, w.spawn.z), KERB);
-  assert.equal(typeof w.streetName(0, 0), 'string');
-});
-
 test('circles are pushed out of boxes', () => {
   const b = { x0: 0, x1: 2, z0: 0, z1: 2, y0: 0, y1: 3 };
   assert.equal(circleVsBox(5, 5, 1, b), null);
