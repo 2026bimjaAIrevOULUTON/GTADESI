@@ -105,6 +105,12 @@ export function buildDressing(world, boards, amount = 1) {
     });
     mesh.castShadow = true; mesh.receiveShadow = true; mesh.computeBoundingSphere(); group.add(mesh);
   }
+  /** Take away anything standing within r metres of a spot, e.g. where a mission places people. */
+  group.userData.clearAround = (x, z, r = 4) => {
+    const P = new THREE.Vector3(), zero = new THREE.Matrix4().makeScale(0, 0, 0); let n = 0;
+    for (const mesh of group.children) { for (let i = 0; i < mesh.count; i++) { mesh.getMatrixAt(i, M); P.setFromMatrixPosition(M); if ((P.x - x) ** 2 + (P.z - z) ** 2 < r * r) { mesh.setMatrixAt(i, zero); n++; } } mesh.instanceMatrix.needsUpdate = true; }
+    return n;
+  };
   group.userData.counts = Object.fromEntries(Object.entries(lists).map(([k, l]) => [k, l.length]));
   return group;
 }

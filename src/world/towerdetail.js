@@ -63,7 +63,7 @@ export function buildFacade(tower, tex, uniforms, detail = 2) {
   // ---- walls ----
   const wallGeo = new THREE.BufferGeometry();
   wallGeo.setAttribute('position', new THREE.Float32BufferAttribute(wp, 3)); wallGeo.setAttribute('normal', new THREE.Float32BufferAttribute(wn, 3)); wallGeo.setAttribute('uv', new THREE.Float32BufferAttribute(wu, 2)); wallGeo.setIndex(wi);
-  const wallMat = new THREE.MeshStandardMaterial({ color: tower.tint, map: tex.plaster, normalMap: tex.plasterRelief, normalScale: new THREE.Vector2(0.7, 0.7), roughness: 0.94 });
+  const wallMat = new THREE.MeshStandardMaterial(tex.photo?.plaster ? { color: tower.tint, map: tex.photo.plaster.map, normalMap: tex.photo.plaster.normalMap, roughnessMap: tex.photo.plaster.ormMap, roughness: 1 } : { color: tower.tint, map: tex.plaster, normalMap: tex.plasterRelief, normalScale: new THREE.Vector2(0.7, 0.7), roughness: 0.94 });
   wallMat.onBeforeCompile = (sh) => {                                                             // rain streaks and grime that run down the whole height
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vLp;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvLp = position;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>

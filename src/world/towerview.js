@@ -15,9 +15,10 @@ export function buildTower(tower, tex, uniforms, detail = 2) {
   }
   const add = (mb, mat, cast = true) => { if (mb.empty) return null; const m = new THREE.Mesh(mb.build(), mat); m.castShadow = cast; m.receiveShadow = true; group.add(m); return m; };
   const std = (o) => new THREE.MeshStandardMaterial({ vertexColors: true, ...o });
-  add(B.paint, std({ roughness: 0.93 }));
-  add(B.tile, std({ map: tex.tiles, normalMap: tex.tilesRelief, normalScale: new THREE.Vector2(0.5, 0.5), roughness: 0.3, envMapIntensity: 0.6 }), false);
-  add(B.wood, std({ map: tex.wood, normalMap: tex.woodRelief, normalScale: new THREE.Vector2(0.6, 0.6), roughness: 0.55 }));
+  const P = tex.photo || {};                                                                     // photo textures, when the textures folder is there
+  add(B.paint, std({ roughness: 0.93, map: P.interior?.map ?? null, normalMap: P.interior?.normalMap ?? null, normalScale: new THREE.Vector2(0.6, 0.6) }));
+  add(B.tile, std(P.tile ? { map: P.tile.map, normalMap: P.tile.normalMap, normalScale: new THREE.Vector2(0.8, 0.8), roughnessMap: P.tile.ormMap, roughness: 1, envMapIntensity: 0.8 } : { map: tex.tiles, normalMap: tex.tilesRelief, normalScale: new THREE.Vector2(0.5, 0.5), roughness: 0.3, envMapIntensity: 0.6 }), false);
+  add(B.wood, std(P.wood ? { map: P.wood.map, normalMap: P.wood.normalMap, roughnessMap: P.wood.ormMap, roughness: 1 } : { map: tex.wood, normalMap: tex.woodRelief, normalScale: new THREE.Vector2(0.6, 0.6), roughness: 0.55 }));
   add(B.cloth, std({ roughness: 1 }));
   const glowMat = new THREE.MeshStandardMaterial({ vertexColors: true, emissive: 0xffe9c4, emissiveIntensity: 1 });
   add(B.glow, glowMat, false);

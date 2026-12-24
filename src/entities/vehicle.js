@@ -49,6 +49,30 @@ function extrude(profile, width, bevel = 0.07) {
   g.translate(0, 0, -(width - bevel * 2) / 2); g.rotateY(-Math.PI / 2); // shape x -> car z, extrusion -> car x
   return g;
 }
+// Car bodies are lofted: a row of cross-sections from nose to tail, skinned into one smooth shell.
+// Each station: [z, width scale, floor y, waist y, top y, what the stretch behind it is: 'p' panel, 'win' side windows, 'screen' sloping glass].
+const SHAPES = {
+  hatch: [[1.875, 0.9, 0.36, 0.74, 0.78, 'p'], [1.79, 0.985, 0.29, 0.8, 0.84, 'p'], [1.2, 1, 0.27, 0.87, 0.91, 'p'], [0.82, 1, 0.27, 0.93, 0.97, 'screen'], [0.12, 1, 0.27, 0.95, 1.47, 'win'], [-0.48, 1, 0.27, 0.96, 1.5, 'p'], [-0.58, 1, 0.27, 0.96, 1.5, 'win'], [-1.3, 1, 0.27, 0.98, 1.47, 'screen'], [-1.76, 0.97, 0.3, 1.0, 1.06, 'p'], [-1.875, 0.88, 0.4, 0.86, 0.9, 'p']],
+  sedan: [[2.2, 0.9, 0.36, 0.7, 0.74, 'p'], [2.11, 0.985, 0.29, 0.77, 0.81, 'p'], [1.4, 1, 0.27, 0.84, 0.88, 'p'], [0.98, 1, 0.27, 0.9, 0.94, 'screen'], [0.26, 1, 0.27, 0.92, 1.42, 'win'], [-0.3, 1, 0.27, 0.93, 1.45, 'p'], [-0.4, 1, 0.27, 0.93, 1.45, 'win'], [-0.98, 1, 0.27, 0.94, 1.42, 'screen'], [-1.56, 1, 0.27, 0.95, 0.99, 'p'], [-2.08, 0.97, 0.3, 0.93, 0.97, 'p'], [-2.2, 0.88, 0.4, 0.8, 0.84, 'p']],
+  suv: [[2.225, 0.92, 0.46, 0.96, 1.0, 'p'], [2.13, 0.99, 0.39, 1.03, 1.07, 'p'], [1.5, 1, 0.38, 1.08, 1.12, 'p'], [1.08, 1, 0.38, 1.13, 1.17, 'screen'], [0.5, 1, 0.38, 1.15, 1.74, 'win'], [-0.3, 1, 0.38, 1.16, 1.78, 'p'], [-0.4, 1, 0.38, 1.16, 1.78, 'win'], [-1.15, 1, 0.38, 1.16, 1.78, 'p'], [-1.25, 1, 0.38, 1.16, 1.78, 'win'], [-1.9, 1, 0.38, 1.17, 1.76, 'screen'], [-2.13, 0.98, 0.4, 1.18, 1.26, 'p'], [-2.225, 0.9, 0.5, 1.02, 1.06, 'p']],
+};
+function loft(type, hw) {
+  const st = SHAPES[type], R = 14, pos = [], paint = [], glass = [];
+  for (const [z, ws, y0, yb, yr] of st) {
+    const w = hw * ws, cabin = yr - yb > 0.2, wt = w * (cabin ? 0.78 : 0.86);
+    const half = [[0, y0], [w * 0.88, y0], [w, y0 + 0.13], [w * 1.0, yb - 0.2], [w * 0.955, yb], [wt, yr - (cabin ? 0.07 : 0.015)], [wt * 0.8, yr], [0, yr + (cabin ? 0.02 : 0.012)]];
+    for (const [x, y] of half) pos.push(x, y, z);                                   // 0..7: right side, floor centre up to roof centre
+    for (let k = 6; k >= 1; k--) pos.push(-half[k][0], half[k][1], z);             // 8..13: back down the left side
+  }
+  for (let i = 0; i < st.length - 1; i++) for (let j = 0; j < R; j++) {
+    const a = i * R + j, b = i * R + (j + 1) % R, c = (i + 1) * R + (j + 1) % R, d = (i + 1) * R + j, kind = st[i][5];
+    const side = j === 4 || j === 9, top = j === 5 || j === 6 || j === 7 || j === 8;
+    ((kind === 'win' && side) || (kind === 'screen' && top) ? glass : paint).push(a, d, c, a, c, b);
+  }
+  for (const [i, flip] of [[0, false], [st.length - 1, true]]) for (let j = 1; j < R - 1; j++) { const o = i * R; flip ? paint.push(o, o + j + 1, o + j) : paint.push(o, o + j, o + j + 1); }
+  const make = (index) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(index); g.computeVertexNormals(); return g.toNonIndexed(); };
+  return { body: make(paint), glass: make(glass), stations: st };
+}
 const box = (sx, sy, sz, x, y, z, c) => paintColor(new THREE.BoxGeometry(sx, sy, sz).translate(x, y, z), c);
 
 function geometry(type) {
@@ -67,20 +91,26 @@ function geometry(type) {
       glass.push(new THREE.BoxGeometry(T.wid + 0.02, 0.95, T.len - 1.5).translate(0, 2.1, -0.3), new THREE.BoxGeometry(T.wid - 0.3, 1.25, 0.06).translate(0, 1.95, hl - 0.01));
       trim.push(box(T.wid + 0.03, 0.3, T.len + 0.02, 0, 1.25, 0, 0xe9e7e1), box(T.wid - 0.4, 0.3, 0.05, 0, 2.82, hl + 0.01, 0x111111), box(T.wid + 0.04, 0.22, T.len - 0.2, 0, 0.5, 0, DARK));
     } else {
-      body = extrude(T.hull, T.wid);
-      glass.push(extrude(T.cabin, T.wid - 0.16, 0.12));
-      const [a, b, c, d] = T.cabin, roofY = Math.max(c[1], d[1]);
-      trim.push(box(T.wid - 0.34, 0.035, c[0] - d[0] + 0.1, 0, roofY + 0.03, (c[0] + d[0]) / 2, 0xffffff)); // roof skin takes the paint colour below
-      trim.push(box(T.wid + 0.02, 0.2, 0.16, 0, 0.42, hl - 0.02, DARK), box(T.wid + 0.02, 0.2, 0.16, 0, 0.42, -hl + 0.02, DARK), box(T.wid * 0.5, 0.15, 0.05, 0, 0.62, hl + 0.005, DARK), box(0.5, 0.11, 0.03, 0, 0.6, -hl - 0.03, 0xe8e2c0));
-      for (const s of [-1, 1]) trim.push(box(0.1, 0.1, 0.2, s * (hw + 0.04), (a[1] + c[1]) / 2 - 0.12, b[0] - 0.25, DARK));
-      if (type === 'suv') trim.push(box(0.06, 0.05, 1.7, -hw + 0.3, roofY + 0.09, -0.75, CHROME), box(0.06, 0.05, 1.7, hw - 0.3, roofY + 0.09, -0.75, CHROME));
+      const L = loft(type, hw), st = L.stations, waist = st[Math.floor(st.length / 2)][3], floor = st[2][2], roofY = st[Math.floor(st.length / 2)][4];
+      body = L.body; glass.push(L.glass);
+      trim.push(box(0.01, 0.01, 0.01, 0, floor, 0, 0xffffff));                    // placeholder so the roof slot below stays in step
+      // Bumpers, grille, number plates, sills.
+      trim.push(box(T.wid * 0.9, 0.17, 0.12, 0, floor + 0.15, hl - 0.045, DARK), box(T.wid * 0.9, 0.17, 0.12, 0, floor + 0.15, -hl + 0.045, DARK), box(T.wid * 0.42, 0.12, 0.05, 0, st[0][3] - 0.12, hl - 0.012, 0x0c0d0f), box(T.wid * 0.44, 0.018, 0.055, 0, st[0][3] - 0.05, hl - 0.012, CHROME));
+      trim.push(box(0.46, 0.11, 0.03, 0, floor + 0.2, hl + 0.02, 0xe8e2c0), box(0.46, 0.11, 0.03, 0, st[st.length - 2][3] - 0.3, -hl + 0.035, 0xe8e2c0));
+      for (const sd of [-1, 1]) {
+        trim.push(box(0.05, 0.09, T.wb - T.wr * 2 - 0.3, sd * (hw - 0.03), floor + 0.05, 0, DARK));                         // sill
+        trim.push(box(0.2, 0.12, 0.09, sd * (hw + 0.07), waist + 0.07, st[4][0] + 0.32, 0x101113), box(0.06, 0.04, 0.06, sd * (hw - 0.03), waist + 0.04, st[4][0] + 0.32, DARK)); // mirror
+        for (const dz of [st[4][0] + 0.42, st[5][0] - 0.05, st[5][0] - 0.95]) trim.push(box(0.012, waist - floor - 0.16, 0.014, sd * (hw + 0.002), (waist + floor) / 2 + 0.03, dz, 0x08090a)); // door seams
+        for (const dz of [st[5][0] + 0.12, st[5][0] - 0.8]) trim.push(box(0.03, 0.03, 0.14, sd * (hw - 0.005), waist - 0.12, dz, CHROME));  // handles
+      }
+      if (type === 'suv') trim.push(box(0.05, 0.05, 1.9, -hw * 0.6, roofY + 0.05, -0.7, CHROME), box(0.05, 0.05, 1.9, hw * 0.6, roofY + 0.05, -0.7, CHROME), box(T.wid * 0.9, 0.1, 0.06, 0, floor + 0.02, hl - 0.02, CHROME));
     }
     for (const [x, z] of wheels) if (!T.three || x) { const side = Math.sign(x); const arch = new THREE.CircleGeometry(T.wr + 0.09, 14, 0, Math.PI).rotateY(side * Math.PI / 2).translate(side * (hw + 0.006), T.wr + 0.02, z); trim.push(paintColor(arch, 0x0d0e10)); }
     const roof = type === 'auto' || type === 'bus' ? null : trim.shift();
-    const hy = type === 'bus' ? 0.72 : type === 'suv' ? 0.84 : type === 'auto' ? 0.7 : 0.66, lw = type === 'auto' ? 0.16 : 0.34;
+    const lofted = !!SHAPES[type], hy = type === 'bus' ? 0.72 : lofted ? SHAPES[type][0][3] - 0.1 : 0.7, lw = type === 'auto' ? 0.16 : 0.36;
     const lampX = type === 'auto' ? [0] : [-hw + 0.3, hw - 0.3];
-    const head = merge(lampX.map((x) => new THREE.BoxGeometry(lw, 0.13, 0.06).translate(x, hy, hl + (type === 'auto' ? 0.02 : 0))));
-    const tail = merge([-hw + 0.26, hw - 0.26].map((x) => new THREE.BoxGeometry(0.3, 0.14, 0.06).translate(x, hy + 0.12, -hl - 0.005)));
+    const head = merge(lampX.map((x) => new THREE.BoxGeometry(lofted ? 0.3 : lw, lofted ? 0.11 : 0.13, lofted ? 0.1 : 0.06).translate(x * (lofted ? 1.04 : 1), hy, hl + (type === 'auto' ? 0.02 : lofted ? -0.04 : 0))));
+    const tail = merge([-hw + 0.26, hw - 0.26].map((x) => new THREE.BoxGeometry(lofted ? 0.34 : 0.3, 0.14, lofted ? 0.14 : 0.06).translate(x, lofted ? SHAPES[type][SHAPES[type].length - 2][3] - 0.1 : hy + 0.12, -hl + (lofted ? 0.085 : -0.005))));
     const bodyParts = [paintColor(body, 0xffffff)]; if (roof) bodyParts.push(roof);
     const wheel = merge([paintColor(new THREE.CylinderGeometry(T.wr, T.wr, 0.2, 16).rotateZ(Math.PI / 2), 0x121315), paintColor(new THREE.CylinderGeometry(T.wr * 0.58, T.wr * 0.58, 0.215, 10).rotateZ(Math.PI / 2), 0x8d9499), paintColor(new THREE.BoxGeometry(0.22, T.wr * 1.1, 0.05), 0x2a2d30)]);
     return { body: merge(bodyParts), trim: merge(trim), glass: merge(glass.map((g) => { g.deleteAttribute('uv'); return g; })), head, tail, wheel, wheels, hy, lampX };
