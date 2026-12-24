@@ -59,6 +59,9 @@ class GLB:
                 k = cap / max(im.shape[:2])
                 im = cv2.resize(im, (int(im.shape[1] * k), int(im.shape[0] * k)), interpolation=cv2.INTER_AREA)
                 data = cv2.imencode(".jpg", im, [cv2.IMWRITE_JPEG_QUALITY, 88])[1].tobytes() if mime == "image/jpeg" else cv2.imencode(".png", im)[1].tobytes()
+            if mime == "image/webp" and os.environ.get("CHAR_LOD") == "walker":  # street extras: lossy strand atlas
+                small = cv2.imencode(".webp", im, [cv2.IMWRITE_WEBP_QUALITY, 82])[1].tobytes()
+                data = small if len(small) < len(data) else data
         self.j.setdefault("images", []).append({"bufferView": self.view(data), "mimeType": mime})
         self.j.setdefault("samplers", [{"magFilter": 9729, "minFilter": 9987, "wrapS": 10497, "wrapT": 10497}])
         self.j.setdefault("textures", []).append({"source": len(self.j["images"]) - 1, "sampler": 0})

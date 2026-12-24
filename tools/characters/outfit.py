@@ -182,10 +182,12 @@ class Dress:
         s = np.where(self.arm > 0.5, -0.03, s)
         t, p = C.clip(self.tri, s, v)
         t, p = C.subdivide(t, p)
-        q = C.smooth(p, t, 14, 0.5)
-        q = self.skin.push(q, np.full(len(q), 0.003))
-        q = C.smooth(q, t, 3, 0.5)
-        q = self.skin.push(q, np.full(len(q), 0.0026))
+        q = C.smooth(p, t, 30, 0.6)  # cut on the smoothed dress form, so the cloth shows a soft shape and no detail of the body
+        q = self.loose.push(q, np.full(len(q), 0.006))
+        q = C.smooth(q, t, 8, 0.5)
+        q = self.loose.push(q, np.full(len(q), 0.005))
+        q = self.skin.push(q, np.full(len(q), 0.004))
+        q = C.smooth(q, t, 2, 0.4)
         n = R.vertex_normals(q, t)
         yy = q[:, 1]
         q += n * (0.0012 * smoothstep(lo + 0.03, lo + 0.027, yy))[:, None]
@@ -366,6 +368,112 @@ class Dress:
         V, N, T = np.concatenate(V), np.concatenate(N), np.concatenate(T)
         N /= np.linalg.norm(N, axis=1, keepdims=True)
         self.emit("buttons", m, V, T, np.zeros((len(V), 2)), thick=0, n=N)
+
+    def sari(self, o):
+        """Sari: a pleated wrap from the waist to the feet and a pallu from the right hip over the left shoulder, with a woven border."""
+        import cv2
+        B, v = self.B, self.v
+        K = self.b.spec.get("height", 1.65) / 1.65
+        wh, hem = o.get("waist", 1.03) * K, o.get("hem", 0.035)
+        m = self.material("cloth_sari", o["color"], o.get("fabric", "weave"), rough=o.get("rough", 0.55), sheen=o.get("sheen", 0.7), normal=0.3)
+        mb = self.material("cloth_sari_border", o.get("border", [176, 132, 52]), "weave", rough=0.42, sheen=0.9, normal=0.5, metal=0.55)
+        on = np.zeros(len(v), bool)
+        on[np.unique(self.tri)] = True
+        bv = v[on & (self.arm < 0.1) & (v[:, 1] < wh + 0.08)]
+        cz = J(B, "hips")[2]
+        na = 72
+        th = np.linspace(0, 2 * np.pi, na, endpoint=False)  # 0 is the front
+        ray = np.stack([np.sin(th), np.cos(th)], 1)
+        ys = np.linspace(wh, hem, int((wh - hem) / 0.03) + 1)
+        rr = []
+        for y in ys:
+            yb = max(y, 0.16)  # the hem hangs from the ankles; feet show under it
+            pts = bv[np.abs(bv[:, 1] - yb) < (0.012 if y > wh - 0.05 else 0.035)][:, [0, 2]] - [0, cz]
+            hull = cv2.convexHull((pts * 1000).astype(np.float32))[:, 0].astype(np.float64) / 1000
+            e0, e1 = hull, np.roll(hull, -1, 0)
+            ed = e1 - e0
+            den = ray[:, None, 0] * ed[None, :, 1] - ray[:, None, 1] * ed[None, :, 0]
+            den = np.where(np.abs(den) < 1e-12, 1e-12, den)
+            tt = (e0[None, :, 0] * ed[None, :, 1] - e0[None, :, 1] * ed[None, :, 0]) / den
+            uu = (e0[None, :, 0] * ray[:, None, 1] - e0[None, :, 1] * ray[:, None, 0]) / den
+            tt = np.where((tt > 0) & (uu >= -1e-6) & (uu <= 1 + 1e-6), tt, np.inf).min(1)
+            r = np.where(np.isfinite(tt), tt, np.nanmedian(tt[np.isfinite(tt)])) + o.get("ease", 0.012) * np.interp(wh - y, [0, 0.03, 0.12], [0.2, 0.4, 1])
+            if rr:
+                r = np.maximum(r, rr[-1] * 0.99)  # cloth falls from the hips; it does not follow the legs in
+            rr.append(r)
+        Rr = np.array(rr)
+        for _ in range(3):
+            Rr = (np.roll(Rr, 1, 1) + 2 * Rr + np.roll(Rr, -1, 1)) / 4
+        d = (wh - ys)[:, None]
+        front = np.exp(-((np.where(th > np.pi, th - 2 * np.pi, th) + 0.12) / 0.42) ** 2)[None]
+        Rr = Rr + 0.035 * smoothstep(0.45 * K, 0.95 * K, d) + front * (0.02 * np.sin(th * 30)[None] + 0.02) * smoothstep(0.04, 0.35, d)
+        Rr = Rr + 0.004 * np.sin(th * 9 + 1.3)[None] * smoothstep(0.1, 0.6, d)
+        V = np.stack([ray[None, :, 0] * Rr, np.repeat(ys[:, None], na, 1), cz + ray[None, :, 1] * Rr], -1)
+        nr = len(ys)
+        g = np.arange(nr * na).reshape(nr, na)
+        g2 = np.roll(g, -1, 1)
+        quads = lambda a, b: np.concatenate([np.stack([g[a:b - 1], g2[a:b - 1], g2[a + 1:b]], -1).reshape(-1, 3), np.stack([g[a:b - 1], g2[a + 1:b], g[a + 1:b]], -1).reshape(-1, 3)])
+        nb = int(np.searchsorted(-ys, -(hem + 0.085)))  # rings from here down are the border
+        P = V.reshape(-1, 3)
+        uv = np.stack([np.tile(th / (2 * np.pi) * 12, nr), np.repeat(ys, na) * 9], 1)
+        W = self.skin.weights(P, blur=quads(0, nr))
+        for name, mat, a, b in (("sari", m, 0, nb + 1), ("sari_border", mb, nb, nr)):
+            used = g[a:b].ravel()
+            T = quads(a, b) - used[0]
+            self.emit(name, mat, P[used], T, uv[used], W=W[used], thick=0, collide=True)
+        self.b.covered |= (v[:, 1] < wh - 0.045) & (v[:, 1] > 0.15) & (self.arm < 0.3)
+        # pallu: from the right hip across the chest, over the left shoulder, down the back
+        sh = J(B, "leftUpperArm")
+        fz, bz = cz + 0.13, cz - 0.12
+        ctl = np.array([[-0.09, wh - 0.03, fz], [-0.04, wh + 0.09 * K, fz + 0.02], [0.03, sh[1] - 0.14 * K, fz + 0.03], [sh[0] - 0.045, sh[1] + 0.035, sh[2] + 0.03],
+                        [sh[0] - 0.04, sh[1] + 0.02, sh[2] - 0.06], [sh[0] - 0.03, sh[1] - 0.2 * K, bz], [sh[0] - 0.02, 0.62 * K, bz - 0.03]])
+        seg = np.r_[0, np.cumsum(np.linalg.norm(np.diff(ctl, axis=0), axis=1))]
+        n = 60
+        t = np.linspace(0, seg[-1], n)
+        from scipy.interpolate import PchipInterpolator
+        C0 = PchipInterpolator(seg, ctl)(t)
+        Tn = np.gradient(C0, axis=0)
+        Tn /= np.linalg.norm(Tn, axis=1, keepdims=True)
+        u = t / seg[-1]
+        outw = np.stack([np.zeros(n), smoothstep(0.42, 0.55, u) * smoothstep(0.75, 0.62, u), np.where(u < 0.58, 1.0, -1.0) * (1 - smoothstep(0.42, 0.55, u) * smoothstep(0.75, 0.62, u))], 1) + 1e-6
+        Wd = np.cross(Tn, outw)
+        Wd /= np.linalg.norm(Wd, axis=1, keepdims=True)
+        width = np.interp(u, [0, 0.3, 0.5, 0.6, 1], [0.25, 0.24, 0.15, 0.15, 0.19]) * K
+        nc = 15
+        sx = np.linspace(-0.5, 0.5, nc)
+        Q = C0[:, None] + Wd[:, None] * (sx[None, :, None] * width[:, None, None])
+        Q = Q.reshape(-1, 3)
+        off = np.repeat(np.interp(u, [0, 0.5, 0.62, 1], [0.016, 0.012, 0.012, 0.03]), nc) + 0.004 * np.sin(np.tile(sx, n) * 30)
+        for _ in range(5):  # lay it on the figure: in to the cloth line where it floats, out where it cuts in
+            sd, nn = self.loose.dist(Q)
+            Q = Q - nn * np.clip(sd - off, -0.03, 0.03)[:, None]
+        Q = self.clear(Q)
+        sd, nn = self.loose.dist(Q)
+        # across the chest the cloth spans from high point to high point; it never dips in to follow the figure
+        from scipy import ndimage
+        G = Q.reshape(n, nc, 3).copy()
+        fr = u < 0.5
+        zf = ndimage.grey_dilation(G[fr, :, 2], size=(15, 9), mode="nearest")
+        G[fr, :, 2] = ndimage.gaussian_filter(zf, (3, 2), mode="nearest") + 0.014
+        for ax in (0, 1, 2):
+            G[..., ax] = ndimage.gaussian_filter(G[..., ax], (1.5, 0.8), mode="nearest")
+        hang = u > 0.72  # behind the shoulder blade it hangs free
+        if hang.any():
+            G[hang, :, 2] = np.minimum(G[hang, :, 2], G[np.abs(u - 0.72) < 0.02, :, 2].min() + 0.005)
+        Q = G.reshape(-1, 3)
+        gp = np.arange(n * nc).reshape(n, nc)
+        qd = lambda a, b: np.concatenate([np.stack([gp[:-1, a:b - 1], gp[1:, a:b - 1], gp[1:, a + 1:b]], -1).reshape(-1, 3), np.stack([gp[:-1, a:b - 1], gp[1:, a + 1:b], gp[:-1, a + 1:b]], -1).reshape(-1, 3)])
+        uvp = np.stack([np.repeat(t, nc) * 9, np.tile(sx, n) * 3], 1)
+        Wp = self.skin.weights(Q, blur=qd(0, nc))
+        for name, mat, a, b in (("pallu", m, 2, nc - 2), ("pallu_border_a", mb, 0, 3), ("pallu_border_b", mb, nc - 3, nc)):
+            used = gp[:, a:b].ravel()
+            re = np.full(n * nc, -1)
+            re[used] = np.arange(len(used))
+            T = re[qd(a, b)]
+            fn = np.cross(Q[used][T[:, 1]] - Q[used][T[:, 0]], Q[used][T[:, 2]] - Q[used][T[:, 0]])
+            if (fn * nn[used][T[:, 0]]).sum() < 0:
+                T = T[:, ::-1]
+            self.emit(name, mat, Q[used], T, uvp[used], W=Wp[used], thick=0, collide=True)
 
     def boots(self, o):
         """Ankle boots: the foot and lower shin wrapped in one smooth leather shell on a thick sole."""

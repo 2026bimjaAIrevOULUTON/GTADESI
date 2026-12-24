@@ -50,3 +50,5 @@ Poses and shots live in `src/studio/library.js`. A pose is either bone angles or
     CHAR_LOD=walker CHAR_TEX=1024 CHAR_MOCAP=/path/to/bvh python build.py specs/walker_a.json walker_a.glb
 
 Needs `pyfqmr` for the simplifier.
+
+Far versions for use beyond about 15 m: add `CHAR_TRIS=7000 CHAR_TEX=512`. Collars, cuffs, straps and the mouth are left out and the hair becomes a few wide cards (7.5k to 9k triangles, about 2 MB).

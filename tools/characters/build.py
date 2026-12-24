@@ -191,12 +191,15 @@ class Builder:
         self.prims = [p for p in self.prims if not p["name"].startswith(("cornea", "lash", "buttons"))]
         if any(o["type"] == "shirt" and not o.get("open") for o in self.spec["outfit"]):  # nothing shows under a closed shirt
             self.prims = [p for p in self.prims if p["name"] != "top"]
+        far = budget < 10000  # seen from 15 m and more: only the silhouette and colours matter
+        if far:
+            self.prims = [p for p in self.prims if not p["name"].startswith(("collar", "mouth", "buckle", "cuff", "strap"))]
         keep = sum(len(p["tri"]) for p in self.prims if p["name"] == "hair")
         rest = sum(len(p["tri"]) for p in self.prims if p["name"] != "hair")
         ratio = min(1.0, max(0.05, (budget - keep) / max(rest, 1)))
         for p in self.prims:
             p["morphs"] = {}
-            if p["name"] in ("hair", "collar", "mouth") or len(p["tri"]) < 120:
+            if p["name"] in ("hair", "collar", "mouth") or len(p["tri"]) < (40 if far else 120):
                 continue
             want = {"head": 1.7, "body": 1.0}.get(p["name"], 0.5 if p["name"].startswith("eye") else 0.9) * ratio
             if p["name"] in ("shirt", "top"):  # a coarse shirt must hang as one smooth surface, with no pinches
