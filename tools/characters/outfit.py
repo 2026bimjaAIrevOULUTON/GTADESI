@@ -374,21 +374,21 @@ class Dress:
         import cv2
         B, v = self.B, self.v
         K = self.b.spec.get("height", 1.65) / 1.65
-        wh, hem = o.get("waist", 1.03) * K, o.get("hem", 0.035)
+        wh, hem = o.get("waist", 0.985) * K, o.get("hem", 0.035)
         m = self.material("cloth_sari", o["color"], o.get("fabric", "weave"), rough=o.get("rough", 0.55), sheen=o.get("sheen", 0.7), normal=0.3)
         mb = self.material("cloth_sari_border", o.get("border", [176, 132, 52]), "weave", rough=0.42, sheen=0.9, normal=0.5, metal=0.55)
         on = np.zeros(len(v), bool)
         on[np.unique(self.tri)] = True
         bv = v[on & (self.arm < 0.1) & (v[:, 1] < wh + 0.08)]
         cz = J(B, "hips")[2]
-        na = 72
+        na = 120
         th = np.linspace(0, 2 * np.pi, na, endpoint=False)  # 0 is the front
         ray = np.stack([np.sin(th), np.cos(th)], 1)
         ys = np.linspace(wh, hem, int((wh - hem) / 0.03) + 1)
         rr = []
         for y in ys:
             yb = max(y, 0.16)  # the hem hangs from the ankles; feet show under it
-            pts = bv[np.abs(bv[:, 1] - yb) < (0.012 if y > wh - 0.05 else 0.035)][:, [0, 2]] - [0, cz]
+            pts = bv[np.abs(bv[:, 1] - yb) < 0.022][:, [0, 2]] - [0, cz]
             hull = cv2.convexHull((pts * 1000).astype(np.float32))[:, 0].astype(np.float64) / 1000
             e0, e1 = hull, np.roll(hull, -1, 0)
             ed = e1 - e0
@@ -397,16 +397,19 @@ class Dress:
             tt = (e0[None, :, 0] * ed[None, :, 1] - e0[None, :, 1] * ed[None, :, 0]) / den
             uu = (e0[None, :, 0] * ray[:, None, 1] - e0[None, :, 1] * ray[:, None, 0]) / den
             tt = np.where((tt > 0) & (uu >= -1e-6) & (uu <= 1 + 1e-6), tt, np.inf).min(1)
-            r = np.where(np.isfinite(tt), tt, np.nanmedian(tt[np.isfinite(tt)])) + o.get("ease", 0.012) * np.interp(wh - y, [0, 0.03, 0.12], [0.2, 0.4, 1])
+            r = np.where(np.isfinite(tt), tt, np.nanmedian(tt[np.isfinite(tt)])) + o.get("ease", 0.012) * np.interp(wh - y, [0, 0.03, 0.12], [0.6, 0.7, 1])
+            r = r + 0.012 * smoothstep(0.03, 0.2, wh - y)  # stands a little off the hips
             if rr:
-                r = np.maximum(r, rr[-1] * 0.99)  # cloth falls from the hips; it does not follow the legs in
+                r = np.maximum(r, rr[-1])  # cloth falls straight from the widest point; it never follows the legs in
             rr.append(r)
         Rr = np.array(rr)
         for _ in range(3):
             Rr = (np.roll(Rr, 1, 1) + 2 * Rr + np.roll(Rr, -1, 1)) / 4
+        for _ in range(2):
+            Rr[1:-1] = (Rr[:-2] + 2 * Rr[1:-1] + Rr[2:]) / 4
         d = (wh - ys)[:, None]
         front = np.exp(-((np.where(th > np.pi, th - 2 * np.pi, th) + 0.12) / 0.42) ** 2)[None]
-        Rr = Rr + 0.035 * smoothstep(0.45 * K, 0.95 * K, d) + front * (0.02 * np.sin(th * 30)[None] + 0.02) * smoothstep(0.04, 0.35, d)
+        Rr = Rr + 0.035 * smoothstep(0.45 * K, 0.95 * K, d) + front * (0.016 * np.sin(th * 26)[None] + 0.02) * smoothstep(0.04, 0.35, d)
         Rr = Rr + 0.004 * np.sin(th * 9 + 1.3)[None] * smoothstep(0.1, 0.6, d)
         V = np.stack([ray[None, :, 0] * Rr, np.repeat(ys[:, None], na, 1), cz + ray[None, :, 1] * Rr], -1)
         nr = len(ys)
@@ -417,16 +420,32 @@ class Dress:
         P = V.reshape(-1, 3)
         uv = np.stack([np.tile(th / (2 * np.pi) * 12, nr), np.repeat(ys, na) * 9], 1)
         W = self.skin.weights(P, blur=quads(0, nr))
+        # below the hips the wrap is one tube: it follows both legs, blended across the middle, so a stride never splits it
+        W2 = np.zeros_like(W)
+        ix = {k: B.names.index(k) for k in ("hips", "leftUpperLeg", "rightUpperLeg", "leftLowerLeg", "rightLowerLeg")}
+        kn, hp = J(B, "leftLowerLeg")[1], J(B, "leftUpperLeg")[1]
+        sl = smoothstep(-0.11, 0.11, P[:, 0])
+        low = smoothstep(kn + 0.09, kn - 0.09, P[:, 1])
+        hip = smoothstep(hp - 0.22, hp - 0.02, P[:, 1])
+        W2[:, ix["hips"]] = hip
+        for sd, k in (("left", sl), ("right", 1 - sl)):
+            W2[:, ix[f"{sd}UpperLeg"]] = (1 - hip) * (1 - low) * k
+            W2[:, ix[f"{sd}LowerLeg"]] = (1 - hip) * low * k
+        W = W2  # nothing from the arms, which hang beside the waist in the rest pose
         for name, mat, a, b in (("sari", m, 0, nb + 1), ("sari_border", mb, nb, nr)):
             used = g[a:b].ravel()
             T = quads(a, b) - used[0]
             self.emit(name, mat, P[used], T, uv[used], W=W[used], thick=0, collide=True)
-        self.b.covered |= (v[:, 1] < wh - 0.045) & (v[:, 1] > 0.15) & (self.arm < 0.3)
+        self.b.covered |= (v[:, 1] < wh - 0.055) & (v[:, 1] > 0.15) & (self.arm < 0.3)
         # pallu: from the right hip across the chest, over the left shoulder, down the back
         sh = J(B, "leftUpperArm")
-        fz, bz = cz + 0.13, cz - 0.12
-        ctl = np.array([[-0.09, wh - 0.03, fz], [-0.04, wh + 0.09 * K, fz + 0.02], [0.03, sh[1] - 0.14 * K, fz + 0.03], [sh[0] - 0.045, sh[1] + 0.035, sh[2] + 0.03],
-                        [sh[0] - 0.04, sh[1] + 0.02, sh[2] - 0.06], [sh[0] - 0.03, sh[1] - 0.2 * K, bz], [sh[0] - 0.02, 0.62 * K, bz - 0.03]])
+        tor = v[on & (self.arm < 0.1) & (np.abs(v[:, 0]) < 0.16)]
+        fz = cz + 0.13
+        zb = min(tor[np.abs(tor[:, 1] - 1.2 * K) < 0.05][:, 2].min(), tor[np.abs(tor[:, 1] - 0.9 * K) < 0.06][:, 2].min()) - 0.025  # clear of the back and the hips
+        zb = min(zb, V[ys > 0.5 * K][..., 2].min() - 0.018)  # and of the wrap itself
+        xb = sh[0] - 0.075
+        ctl = np.array([[-0.09, wh - 0.02, fz], [-0.04, wh + 0.09 * K, fz + 0.02], [0.03, sh[1] - 0.14 * K, fz + 0.03], [sh[0] - 0.045, sh[1] + 0.035, sh[2] + 0.03],
+                        [sh[0] - 0.05, sh[1] + 0.02, sh[2] - 0.06], [xb, sh[1] - 0.2 * K, zb], [xb, 0.5 * K, zb - 0.01]])
         seg = np.r_[0, np.cumsum(np.linalg.norm(np.diff(ctl, axis=0), axis=1))]
         n = 60
         t = np.linspace(0, seg[-1], n)
@@ -435,41 +454,46 @@ class Dress:
         Tn = np.gradient(C0, axis=0)
         Tn /= np.linalg.norm(Tn, axis=1, keepdims=True)
         u = t / seg[-1]
-        outw = np.stack([np.zeros(n), smoothstep(0.42, 0.55, u) * smoothstep(0.75, 0.62, u), np.where(u < 0.58, 1.0, -1.0) * (1 - smoothstep(0.42, 0.55, u) * smoothstep(0.75, 0.62, u))], 1) + 1e-6
+        top = smoothstep(0.42, 0.55, u) * smoothstep(0.75, 0.62, u)
+        outw = np.stack([np.zeros(n), top, np.where(u < 0.58, 1.0, -1.0) * (1 - top)], 1) + 1e-6
         Wd = np.cross(Tn, outw)
         Wd /= np.linalg.norm(Wd, axis=1, keepdims=True)
-        width = np.interp(u, [0, 0.3, 0.5, 0.6, 1], [0.25, 0.24, 0.15, 0.15, 0.19]) * K
+        width = np.interp(u, [0, 0.3, 0.5, 0.6, 1], [0.25, 0.24, 0.15, 0.15, 0.2]) * K
         nc = 15
         sx = np.linspace(-0.5, 0.5, nc)
-        Q = C0[:, None] + Wd[:, None] * (sx[None, :, None] * width[:, None, None])
-        Q = Q.reshape(-1, 3)
-        off = np.repeat(np.interp(u, [0, 0.5, 0.62, 1], [0.016, 0.012, 0.012, 0.03]), nc) + 0.004 * np.sin(np.tile(sx, n) * 30)
+        Q = (C0[:, None] + Wd[:, None] * (sx[None, :, None] * width[:, None, None])).reshape(-1, 3)
+        flat = Q.copy()
+        off = np.repeat(np.interp(u, [0, 0.5, 0.62, 1], [0.012, 0.012, 0.012, 0.03]), nc)
         for _ in range(5):  # lay it on the figure: in to the cloth line where it floats, out where it cuts in
             sd, nn = self.loose.dist(Q)
             Q = Q - nn * np.clip(sd - off, -0.03, 0.03)[:, None]
         Q = self.clear(Q)
         sd, nn = self.loose.dist(Q)
-        # across the chest the cloth spans from high point to high point; it never dips in to follow the figure
         from scipy import ndimage
-        G = Q.reshape(n, nc, 3).copy()
+        G, F = Q.reshape(n, nc, 3).copy(), flat.reshape(n, nc, 3)
+        # across the chest the cloth spans from high point to high point; it never dips in to follow the figure
         fr = u < 0.5
-        zf = ndimage.grey_dilation(G[fr, :, 2], size=(15, 9), mode="nearest")
-        G[fr, :, 2] = ndimage.gaussian_filter(zf, (3, 2), mode="nearest") + 0.014
+        zf = ndimage.gaussian_filter(ndimage.grey_dilation(G[fr, :, 2], size=(15, 9), mode="nearest"), (3, 2), mode="nearest") + 0.014
+        k = smoothstep(0.0, 0.14, u[fr])[:, None]  # tucked flat at the waist, free above it
+        G[fr, :, 2] = np.maximum(G[fr, :, 2] * (1 - k) + zf * k + 0.005 * np.sin(sx * 26)[None] * k, G[fr, :, 2] + 0.012)
+        # behind the shoulder it hangs free as a flat panel
+        hk = smoothstep(0.66, 0.76, u)[:, None, None]
+        G = G * (1 - hk) + F * hk
+        G[..., 2] += (0.004 * np.sin(sx * 22)[None] * hk[..., 0])
         for ax in (0, 1, 2):
             G[..., ax] = ndimage.gaussian_filter(G[..., ax], (1.5, 0.8), mode="nearest")
-        hang = u > 0.72  # behind the shoulder blade it hangs free
-        if hang.any():
-            G[hang, :, 2] = np.minimum(G[hang, :, 2], G[np.abs(u - 0.72) < 0.02, :, 2].min() + 0.005)
-        Q = G.reshape(-1, 3)
+        Q = self.clear(G.reshape(-1, 3), margin=0.012, it=5)  # the blouse never shows through
         gp = np.arange(n * nc).reshape(n, nc)
         qd = lambda a, b: np.concatenate([np.stack([gp[:-1, a:b - 1], gp[1:, a:b - 1], gp[1:, a + 1:b]], -1).reshape(-1, 3), np.stack([gp[:-1, a:b - 1], gp[1:, a + 1:b], gp[:-1, a + 1:b]], -1).reshape(-1, 3)])
         uvp = np.stack([np.repeat(t, nc) * 9, np.tile(sx, n) * 3], 1)
         Wp = self.skin.weights(Q, blur=qd(0, nc))
-        for name, mat, a, b in (("pallu", m, 2, nc - 2), ("pallu_border_a", mb, 0, 3), ("pallu_border_b", mb, nc - 3, nc)):
-            used = gp[:, a:b].ravel()
+        qr = lambda r0, r1, a, b: np.concatenate([np.stack([gp[r0:r1 - 1, a:b - 1], gp[r0 + 1:r1, a:b - 1], gp[r0 + 1:r1, a + 1:b]], -1).reshape(-1, 3), np.stack([gp[r0:r1 - 1, a:b - 1], gp[r0 + 1:r1, a + 1:b], gp[r0:r1 - 1, a + 1:b]], -1).reshape(-1, 3)])
+        ne = n - 6  # the last hand's width of the pallu is woven border too
+        for name, mat, r0, r1, a, b in (("pallu", m, 0, ne + 1, 2, nc - 2), ("pallu_border_a", mb, 0, n, 0, 3), ("pallu_border_b", mb, 0, n, nc - 3, nc), ("pallu_end", mb, ne, n, 2, nc - 2)):
+            used = gp[r0:r1, a:b].ravel()
             re = np.full(n * nc, -1)
             re[used] = np.arange(len(used))
-            T = re[qd(a, b)]
+            T = re[qr(r0, r1, a, b)]
             fn = np.cross(Q[used][T[:, 1]] - Q[used][T[:, 0]], Q[used][T[:, 2]] - Q[used][T[:, 0]])
             if (fn * nn[used][T[:, 0]]).sum() < 0:
                 T = T[:, ::-1]

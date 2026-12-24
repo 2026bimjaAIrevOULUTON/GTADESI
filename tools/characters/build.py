@@ -199,7 +199,7 @@ class Builder:
         ratio = min(1.0, max(0.05, (budget - keep) / max(rest, 1)))
         for p in self.prims:
             p["morphs"] = {}
-            if p["name"] in ("hair", "collar", "mouth") or len(p["tri"]) < (40 if far else 120):
+            if p["name"] in ("hair", "collar", "mouth") or p["name"].startswith("pallu") or len(p["tri"]) < (40 if far else 120):
                 continue
             want = {"head": 1.7, "body": 1.0}.get(p["name"], 0.5 if p["name"].startswith("eye") else 0.9) * ratio
             if p["name"] in ("shirt", "top"):  # a coarse shirt must hang as one smooth surface, with no pinches
