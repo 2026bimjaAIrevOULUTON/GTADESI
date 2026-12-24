@@ -29,8 +29,8 @@ ROADS = {
 }
 METRO, RAILWAY = 20, 21
 BRIDGE, LINK = 1, 2
-AREAS = {"park": 0, "grass": 1, "wood": 2, "farm": 3, "water": 4, "paved": 5, "sand": 6, "pitch": 7, "garden": 8}
-HOUSE, TOWER, OFFICE, RETAIL, SHED, CIVIC, TEMPLE, DENSE, WALL = range(9)
+AREAS = {"park": 0, "grass": 1, "wood": 2, "farm": 3, "water": 4, "paved": 5, "sand": 6, "pitch": 7, "garden": 8, "court": 9}
+HOUSE, TOWER, OFFICE, RETAIL, SHED, CIVIC, TEMPLE, DENSE, WALL, SOCIETY = range(10)
 SHOP = 0x40       # ground floor is shops
 SIGNAL, LAMP, BUS_STOP, PYLON = range(4)
 
@@ -229,7 +229,8 @@ def cut_for_roads(g, roads):
         if shapely.area(p) < 22:
             keep[b] = False
         else:
-            g[b] = p
+            big = [q for q in parts if shapely.area(q) >= 90]       # a road through an archway leaves two blocks
+            g[b] = shapely.MultiPolygon(big) if len(big) > 1 else p
             cut += 1
     print(f"trimmed {cut} buildings and removed {int((~keep).sum())} that sat on roads")
     idx = np.where(keep)[0]
@@ -324,6 +325,45 @@ def read_stations(cache, rails):
     return out
 
 
+def split_towers(q):
+    """Cut a block of joined towers across its length, folding slivers into a neighbour."""
+    env = shapely.get_coordinates(shapely.oriented_envelope(q))
+    o, u, v = env[0], env[1] - env[0], env[3] - env[0]
+    nu, nv = (max(1, round(math.hypot(*e) / sector76.TOWER_LENGTH)) for e in (u, v))
+    parts = []
+    for i in range(nu):
+        for j in range(nv):
+            cell = shapely.Polygon([o + u * a / nu + v * b / nv for a, b in ((i, j), (i + 1, j), (i + 1, j + 1), (i, j + 1))])
+            parts += [p for p in shapely.get_parts(shapely.intersection(q, cell)) if p.geom_type == "Polygon" and p.area > 1]
+    while len(parts) > 1:
+        s = min(parts, key=lambda p: p.area)
+        if s.area >= 420:
+            break
+        rest = [p for p in parts if p is not s]
+        n = max(rest, key=lambda p: shapely.intersection(p, s).length)
+        m = shapely.union_all([n, s], grid_size=0.01)
+        if m.geom_type != "Polygon":
+            break
+        parts = [p for p in rest if p is not n] + [m]
+    return parts
+
+
+def society_features(g, height, mine):
+    """Shapes the view draws from sector76.GROUNDS and MARKETS: canopies, clubhouse, pool, courts and so on."""
+    out = [{"kind": k, "x": x, "z": z, "w": w, "d": d, "status": "position is a guess"} for k, x, z, w, d in sector76.GROUNDS]
+    for _, x, z, fl in sector76.MARKETS:
+        q = g[np.argmin(shapely.distance(g, shapely.Point(x, z)))]
+        ring = shapely.orient_polygons(shapely.simplify(shapely.buffer(q, 1.7, join_style="mitre"), 0.8))
+        out.append({"kind": "canopies", "x": x, "z": z, "floors": fl, "outline": np.round(shapely.get_coordinates(ring)[:-1], 1).tolist()})
+    caps = [i for i in np.where(mine)[0] if g[i].area > 420]
+    for i in caps[::3]:
+        p = shapely.point_on_surface(g[i])
+        if math.hypot(p.x - sector76.E_TOWER["x"], p.y - sector76.E_TOWER["z"]) < 75:
+            continue                        # the game puts its walk-in tower there
+        out.append({"kind": "cap", "x": round(p.x, 1), "z": round(p.y, 1), "w": 9, "d": 9, "y": int(height[i])})
+    return out
+
+
 def gate_facing(x, z, roads):
     """Direction and width of the road through a gate."""
     p = shapely.Point(x, z)
@@ -363,17 +403,43 @@ def main():
     for k in home:
         m = comp[2][comp[3] == k]
         mine[m[comp[4][m]]] = True
-        height[mine], known[mine] = round(sector76.FLOORS * 3.2), True
+        known[mine] = True
     keep = settle_compounds(comp, g, t, kind, height, known)
     g, kind, height, known, mine = g[keep], kind[keep], height[keep], known[keep], mine[keep]
     g, keep, widths = cut_for_roads(g, roads)
     g, kind, height, known, mine = g[keep], kind[keep], height[keep], known[keep], mine[keep]
+    blocks = [max(shapely.get_parts(q), key=shapely.area) for q in g[mine]]
     towers = [{"x": round(q.centroid.x, 1), "z": round(q.centroid.y, 1), "area": round(q.area),
-               "outline": np.round(shapely.get_coordinates(shapely.simplify(q, 0.5)), 1).tolist()} for q in g[mine] if q.geom_type == "Polygon"]
-    fence = walls(comp, roads, g)
+               "outline": np.round(shapely.get_coordinates(shapely.simplify(q, 0.5)), 1).tolist()} for q in blocks]
+    for i in np.where(shapely.contains(comp[0][home[0]], shapely.centroid(g)) & ~mine)[0] if len(home) else []:
+        if any(shapely.distance(g[i], shapely.Point(p)) < 3 for p in sector76.LOW):
+            kind[i], height[i], known[i] = CIVIC, 7, True
+        elif kind[i] == TOWER and g[i].area > 380:
+            mine[i] = True
+    # One entry per separate block, and one per tower inside the society.
+    ng, src = [], []
+    for i, q in enumerate(g):
+        for p in shapely.get_parts(q) if q.geom_type != "Polygon" else [q]:
+            if shapely.get_dimensions(p) == 2:
+                cut = split_towers(p) if mine[i] else [p]
+                ng += cut; src += [i] * len(cut)
+    g = np.empty(len(ng), dtype=object); g[:] = ng
+    kind, height, known, mine = kind[src], height[src], known[src], mine[src]
+    order = sorted(np.where(mine)[0], key=lambda i: (round(g[i].centroid.y / 60), g[i].centroid.x))
+    for n, i in enumerate(order):
+        c = g[i].centroid
+        fl = next((f for x, z, f in sector76.MAPPED_FLOORS if math.hypot(c.x - x, c.y - z) < 45), sector76.FLOORS[n % len(sector76.FLOORS)])
+        height[i], kind[i] = round(fl * 3.2), SOCIETY
+    parts = [{"x": round(g[i].centroid.x, 1), "z": round(g[i].centroid.y, 1), "floors": round(height[i] / 3.2)} for i in order]
+    print(len(parts), "towers in the society")
+    features = society_features(g, height, mine)
+    fence = [(*f, WALL) for f in walls(comp, roads, g)]
+    x0_, z0_, x1_, z1_ = sector76.OPEN_FRONT
+    fence = [f for f in fence if not (x0_ < (f[0][0] + f[1][0]) / 2 < x1_ and z0_ < (f[0][1] + f[1][1]) / 2 < z1_)]
+    for xa, za, xb, zb, deep, h in sector76.STRIPS:
+        fence.append((np.array([xa, za + deep / 2]), np.array([xb, zb + deep / 2]), deep, h, RETAIL | SHOP))
+    lawn = [comp[0][k] for k in home]
     print(int(comp[1].sum()), "gated societies,", len(fence), "wall pieces")
-    single = np.array([q if q.geom_type == "Polygon" else max((p for p in shapely.get_parts(q) if shapely.get_dimensions(p) == 2), key=shapely.area) for q in g], dtype=object)
-    g = single
     box = shapely.oriented_envelope(g)
     fill = shapely.area(g) / np.maximum(shapely.area(box), 1)
     simple = shapely.simplify(shapely.polygons(shapely.get_exterior_ring(g)), 0.9)
@@ -408,7 +474,7 @@ def main():
         tx, tz = math.floor(cx / TILE), math.floor(cz / TILE)
         if inside(tx, tz):
             tiles[tx, tz][name].append((cx - tx * TILE, cz - tz * TILE, *rec))
-    for p, q, thick, h in fence:
+    for p, q, thick, h, what in fence:
         c, d = (p + q) / 2, q - p
         w, ang = math.hypot(*d), math.atan2(d[1], d[0]) % math.pi
         if w < 0.3:
@@ -421,7 +487,7 @@ def main():
             k, w, th = 0, th, w
         tx, tz = math.floor(c[0] / TILE), math.floor(c[1] / TILE)
         if inside(tx, tz):
-            tiles[tx, tz]["rects"].append((c[0] - tx * TILE, c[1] - tz * TILE, w, th, k, h, WALL))
+            tiles[tx, tz]["rects"].append((c[0] - tx * TILE, c[1] - tz * TILE, w, th, k, h, what))
     print(f"{len(g)} buildings, {nbox} as boxes, {int(known.sum())} with a mapped height")
 
     # Roads. Names go in a table per data file.
@@ -480,6 +546,11 @@ def main():
                     if out:
                         tiles[tx, tz]["areas"].append((AREAS[k], np.array(out)))
 
+    for p in sector76.PAVING:
+        lay(shapely.Polygon(p), "paved")
+    for k, x, z, w, d in sector76.GROUNDS:
+        if k in ("court", "play", "sand"):
+            lay(shapely.box(x - w / 2, z - d / 2, x + w / 2, z + d / 2), "court" if k == "court" else "sand")
     for layer in ("land_use", "land", "water"):
         t, lg = load(a.cache, layer)
         lg = shapely.make_valid(lg)
@@ -543,7 +614,8 @@ def main():
             "Saket, Delhi": (77.2190, 28.5245), "Cyber City, Gurgaon": (77.0885, 28.4950)}.items()},
         "stations": read_stations(a.cache, rails),
         "sector76": {
-            "floors": sector76.FLOORS, "towers": towers, "eTower": sector76.E_TOWER,
+            "towers": towers, "parts": parts, "features": features,
+            "outline": np.round(shapely.get_coordinates(shapely.simplify(lawn[0].exterior, 1)), 1).tolist() if lawn else [], "eTower": sector76.E_TOWER,
             "gates": [{"number": n, "x": x, "z": z, "numberStatus": st, **gate_facing(x, z, roads)} for n, x, z, st in sector76.GATES],
             "shops": [{"kind": k, "market": m, "x": x, "z": z} for k, m, x, z in sector76.SHOPS]},
     }

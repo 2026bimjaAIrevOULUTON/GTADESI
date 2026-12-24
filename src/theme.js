@@ -12,7 +12,7 @@ export const THEME = {
   names: { player: 'Arush', wife: 'Sukriti' },
 
   // The walk-in home tower. The flat label is deliberately not a real address.
-  tower: { name: 'E', flatLabel: 'E-70X', tint: 0xcabca8 },
+  tower: { name: 'E', flatLabel: 'E-70X', tint: 0xdccfbc },
 
   // Rigged models from the characters/ folder, by id (see characters/README.md). Where a file is missing,
   // the built-in figure is used. `player` is who you play, `home` waits in the flat, `street` are the walkers.
