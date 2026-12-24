@@ -164,7 +164,7 @@ class Dress:
         col = np.ones((len(q), 3))
         col *= (1 - 0.35 * np.exp(-((y - (waist - 0.0455)) / 0.0018) ** 2))[:, None]
         m = self.material("cloth_leggings", o["color"], o.get("fabric", "knit"), rough=0.92, sheen=o.get("sheen", 0.5), normal=o.get("normal", 0.45))
-        self.emit("leggings", m, q, t, C.tangent_uv(q, 0.09) * [1, 1], color=col, collide=False)
+        self.emit("leggings", m, q, t, C.tangent_uv(q, 0.09) * [1, 1], color=col, collide=bool(o.get("loose")))
         self.b.covered |= (s > 0.012)
 
     def croptop(self, o):

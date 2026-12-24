@@ -77,7 +77,7 @@ def beard_mask(B, h):
         side = smoothstep(w + 0.013, w + 0.003, x) * smoothstep(w - 0.007, w + 0.001, x) * smoothstep(L[61][1] + 0.006, L[61][1] - 0.004, P[..., 1]) * smoothstep(jaw, jaw + 0.015, P[..., 1])
         soul = np.exp(-(x / 0.006) ** 4) * smoothstep(L[17][1] + 0.002, L[17][1] - 0.004, P[..., 1])
         out = h.get("jaw", 1.0) * m + h.get("moustache", 1.0) * mo + h.get("jaw", 1.0) * 0.6 * side + h.get("chin", 0.6) * soul * smoothstep(jaw - 0.01, jaw, P[..., 1])
-        return np.clip(out, 0, 1).astype(np.float32) * h.get("density", 0.6)
+        return np.clip(out * h.get("density", 0.6), 0, 1).astype(np.float32)
     return paint
 
 
