@@ -10,6 +10,7 @@ import { buildBoards } from './world/boards.js';
 import { WorldView } from '../world/view.js';
 import { createAir } from './fx/air.js';
 import { buildDressing } from './world/dressing.js';
+import { loadPhotos, photoMaps, photoGround } from './world/photo.js';
 import { Sky } from './world/sky.js';
 import { buildTower } from './world/towerview.js';
 import { Player } from './entities/player.js';
@@ -54,7 +55,12 @@ async function boot() {
   THEME.credit = world.credit;
   const uniforms = { night: { value: 0 } };
   // The real map: drawn by the map's own light renderer, a tile at a time.
+  // Photo textures, from Medium quality up and only when the textures folder sits beside the game.
+  const photos = Q.detail > 0 ? await loadPhotos(['plaster-painted', 'plaster-interior', 'tile-vitrified', 'wood-teak', 'asphalt-plain', 'pavers-interlock', 'dirt', 'grass-patchy', 'concrete-floor']) : {};
+  const pm = (name, unit) => (photos[name] ? photoMaps(photos[name], unit) : null);
+  tex.photo = { plaster: pm('plaster-painted', 3), interior: pm('plaster-interior', 3), tile: pm('tile-vitrified', 0.6), wood: pm('wood-teak', 1.2) };
   const view = new WorldView(THREE, world.map, scene, { near: Q.near });
+  if (Object.keys(photos).length) { const old = view.uniforms.uGround.value; view.uniforms.uGround.value = photoGround(old, photos, { 0: 'asphalt-plain', 1: 'pavers-interlock', 2: 'dirt', 3: 'grass-patchy', 6: 'concrete-floor' }, Q.detail > 1 ? 1024 : 512); old.dispose(); }
   while (view.update(world.spawn.x, world.spawn.z) > 0) { /* build everything round the start before the first frame */ }
   const boards = buildBoards(world); scene.add(boards.group);
   const dressing = buildDressing(world, boards.boards, [0, 0.6, 1, 1.3][settings.quality] ?? 1); scene.add(dressing);
