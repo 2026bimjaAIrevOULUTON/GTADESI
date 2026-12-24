@@ -25,9 +25,9 @@ const SAVE_KEY = 'gtadesi.save.v1';
 // Low, Medium, High, Ultra. ratio: render scale. ao: ambient occlusion samples and strength. detail: near-player geometry.
 const QUALITY = [
   { name: 'Low', ratio: 0.8, shadow: 1024, smooth: 0, bloom: false, ao: null, detail: 0, cars: 12, peds: 12, parkedSkip: 3, lamps: 2, radius: 650, near: 300 },
-  { name: 'Medium', ratio: 1, shadow: 2048, smooth: 0, bloom: true, ao: { samples: 8, strength: 0.85 }, detail: 1, cars: 18, peds: 18, parkedSkip: 2, lamps: 4, radius: 850, near: 400 },
-  { name: 'High', ratio: 1, shadow: 2048, smooth: 4, bloom: true, ao: { samples: 12, strength: 1 }, detail: 2, cars: 22, peds: 24, parkedSkip: 2, lamps: 5, radius: 1000, near: 460 },
-  { name: 'Ultra', ratio: 1.5, shadow: 4096, smooth: 4, bloom: true, ao: { samples: 16, strength: 1 }, detail: 2, cars: 28, peds: 32, parkedSkip: 1, lamps: 6, radius: 1200, near: 520 },
+  { name: 'Medium', ratio: 1, shadow: 2048, smooth: 0, bloom: true, ao: { samples: 8, strength: 0.85 }, detail: 1, cars: 18, peds: 10, parkedSkip: 2, lamps: 4, radius: 850, near: 400 },
+  { name: 'High', ratio: 1, shadow: 2048, smooth: 4, bloom: true, ao: { samples: 12, strength: 1 }, detail: 2, cars: 22, peds: 16, parkedSkip: 2, lamps: 5, radius: 1000, near: 460 },
+  { name: 'Ultra', ratio: 1.5, shadow: 4096, smooth: 4, bloom: true, ao: { samples: 16, strength: 1 }, detail: 2, cars: 28, peds: 26, parkedSkip: 1, lamps: 6, radius: 1200, near: 520 },
 ];
 const store = {
   load() { try { return JSON.parse(localStorage.getItem(SAVE_KEY)) || {}; } catch { return {}; } },
