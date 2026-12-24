@@ -11,29 +11,47 @@ const BOX = new THREE.BoxGeometry(1, 1, 1), WHEEL = new THREE.CylinderGeometry(0
 const WHITE = 0xffffff, TYRE = 0x18191b, METAL = 0x70767c;
 
 // Models face +z, stand on y = 0. White parts take the instance colour; the rest keep their own.
+const TORUS = new THREE.TorusGeometry(0.25, 0.05, 6, 14).rotateY(Math.PI / 2), DISC = new THREE.CylinderGeometry(0.2, 0.2, 0.02, 10).rotateZ(Math.PI / 2);
+const TUBE = new THREE.CylinderGeometry(1, 1, 1, 6), BLOB = new THREE.SphereGeometry(1, 9, 6);
+/** A round tube from a to b, radius r. */
+function tube(b, a0, a1, r, color) {
+  const A = new THREE.Vector3(...a0), B = new THREE.Vector3(...a1), d = B.clone().sub(A), len = d.length();
+  b.add(TUBE, new THREE.Matrix4().compose(A.clone().add(B).multiplyScalar(0.5), new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize()), new THREE.Vector3(r, len, r)), color);
+}
+function wheel(b, z, R = 0.3) { const k = R / 0.305; b.add(TORUS, at(0, R, z, 0, 0, 0, k), TYRE); b.add(DISC, at(0, R, z, 0, 0, 0, 3, k * 0.3, k * 0.3), METAL); b.add(DISC, at(0, R, z, 0, 0, 0, 0.8, k * 1.0, k * 1.0), 0x9aa0a6); }
 function motorbike() {
   const b = new MeshBuilder();
-  for (const z of [-0.62, 0.66]) { b.add(WHEEL, at(0, 0.3, z), TYRE); b.add(WHEEL, at(0, 0.3, z, 0, 0, 0, 1.3, 0.5, 0.5), METAL); }
-  b.add(BOX, at(0, 0.62, 0.12, 0, 0, 0, 0.26, 0.24, 0.5), WHITE);                 // tank
-  b.add(BOX, at(0, 0.5, -0.02, 0, 0, 0, 0.22, 0.22, 0.42), 0x2c2f33);              // engine
-  b.add(BOX, at(0, 0.74, -0.38, 0, 0, 0, 0.26, 0.09, 0.62), 0x141414);             // seat
-  b.add(BOX, at(0, 0.58, -0.7, -0.25, 0, 0, 0.2, 0.08, 0.36), WHITE);              // tail
-  b.add(BOX, at(0, 0.66, 0.5, -0.42, 0, 0, 0.07, 0.72, 0.07), METAL);              // fork
-  b.add(BOX, at(0, 0.98, 0.36, 0, 0, 0, 0.62, 0.04, 0.04), 0x1c1c1c);              // handlebar
-  b.add(BOX, at(0, 0.86, 0.48, 0, 0, 0, 0.16, 0.14, 0.1), 0xe8e4d8);               // headlamp
-  b.add(BOX, at(0, 0.46, 0.66, 0, 0, 0, 0.13, 0.04, 0.5), WHITE);                  // front mudguard
-  b.add(BOX, at(0.16, 0.3, -0.5, 0.1, 0, 0, 0.07, 0.07, 0.7), METAL);              // exhaust
+  wheel(b, -0.64); wheel(b, 0.68);
+  b.add(BLOB, at(0, 0.8, 0.14, 0.12, 0, 0, 0.15, 0.13, 0.3), WHITE);               // tank
+  b.add(BLOB, at(0, 0.5, 0.02, 0, 0, 0, 0.13, 0.17, 0.2), 0x33363a);               // engine
+  b.add(BOX, at(0, 0.44, 0.02, 0, 0, 0, 0.3, 0.06, 0.16), 0x55595e);               // crankcase fins
+  b.add(BLOB, at(0, 0.8, -0.36, -0.04, 0, 0, 0.14, 0.06, 0.34), 0x131313);         // seat
+  b.add(BLOB, at(0, 0.7, -0.74, -0.3, 0, 0, 0.1, 0.05, 0.2), WHITE);               // tail piece
+  b.add(BOX, at(0, 0.66, -0.9, 0, 0, 0, 0.1, 0.05, 0.03), 0x8a1010);               // tail lamp
+  for (const sx of [-0.07, 0.07]) { tube(b, [sx, 0.3, 0.68], [sx, 0.98, 0.34], 0.022, METAL); tube(b, [sx, 0.34, -0.64], [sx, 0.66, -0.3], 0.018, 0x1b1b1d); }   // fork, rear shocks
+  tube(b, [0, 0.9, 0.3], [0, 0.62, -0.2], 0.03, 0x1b1b1d); tube(b, [0, 0.62, -0.2], [0, 0.34, -0.5], 0.025, 0x1b1b1d);     // frame
+  tube(b, [-0.33, 1.02, 0.3], [0.33, 1.02, 0.3], 0.016, 0x1c1c1c);                 // handlebar
+  for (const sx of [-0.31, 0.31]) tube(b, [sx, 1.02, 0.3], [sx * 0.8, 1.02, 0.3], 0.024, 0x0c0c0c);
+  b.add(BLOB, at(0, 0.92, 0.46, 0, 0, 0, 0.09, 0.09, 0.07), 0xe8e4d8);             // headlamp
+  b.add(BLOB, at(0, 0.6, 0.68, 0, 0, 0, 0.065, 0.03, 0.3), WHITE);                 // front mudguard
+  tube(b, [0.13, 0.36, 0.1], [0.15, 0.32, -0.82], 0.04, METAL);                    // exhaust
+  tube(b, [-0.1, 0.3, -0.1], [-0.3, 0.02, -0.05], 0.012, 0x222222);                // side stand
   return b.build();
 }
 function scooter() {
   const b = new MeshBuilder();
-  for (const z of [-0.55, 0.6]) b.add(WHEEL, at(0, 0.22, z, 0, 0, 0, 0.75), TYRE);
-  b.add(BOX, at(0, 0.32, 0, 0, 0, 0, 0.3, 0.1, 0.6), 0x2a2c2e);                    // footboard
-  b.add(BOX, at(0, 0.5, -0.45, 0, 0, 0, 0.36, 0.4, 0.66), WHITE);                  // body under the seat
-  b.add(BOX, at(0, 0.74, -0.42, 0, 0, 0, 0.3, 0.08, 0.6), 0x15130f);               // seat
-  b.add(BOX, at(0, 0.62, 0.46, -0.2, 0, 0, 0.34, 0.7, 0.1), WHITE);                // front apron
-  b.add(BOX, at(0, 1.0, 0.36, 0, 0, 0, 0.56, 0.1, 0.12), WHITE);                   // handlebar cowl
-  b.add(BOX, at(0, 1.0, 0.43, 0, 0, 0, 0.14, 0.08, 0.03), 0xe8e4d8);
+  wheel(b, -0.56, 0.22); wheel(b, 0.62, 0.22);
+  b.add(BOX, at(0, 0.3, 0.05, 0, 0, 0, 0.32, 0.06, 0.56), 0x2a2c2e);               // footboard
+  b.add(BLOB, at(0, 0.5, -0.46, 0, 0, 0, 0.2, 0.25, 0.42), WHITE);                 // body under the seat
+  b.add(BLOB, at(0, 0.76, -0.42, 0, 0, 0, 0.15, 0.06, 0.34), 0x15130f);            // seat
+  b.add(BLOB, at(0, 0.62, 0.42, -0.25, 0, 0, 0.19, 0.4, 0.07), WHITE);             // front apron
+  b.add(BLOB, at(0, 1.0, 0.36, 0, 0, 0, 0.17, 0.07, 0.09), WHITE);                 // handlebar cowl
+  tube(b, [-0.3, 1.0, 0.33], [0.3, 1.0, 0.33], 0.018, 0x111111);
+  tube(b, [0, 0.24, 0.62], [0, 0.98, 0.36], 0.025, 0x1b1b1d);                      // steering column
+  b.add(BLOB, at(0, 1.0, 0.44, 0, 0, 0, 0.07, 0.05, 0.03), 0xe8e4d8);              // headlamp
+  b.add(BLOB, at(0, 0.36, 0.62, 0, 0, 0, 0.07, 0.03, 0.24), WHITE);                // front mudguard
+  b.add(BOX, at(0, 0.62, -0.88, 0, 0, 0, 0.12, 0.05, 0.03), 0x8a1010);             // tail lamp
+  tube(b, [-0.1, 0.26, -0.1], [-0.28, 0.02, -0.05], 0.012, 0x222222);
   return b.build();
 }
 function cart() {

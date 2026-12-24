@@ -10,7 +10,7 @@ import { buildBoards } from './world/boards.js';
 import { WorldView } from '../world/view.js';
 import { createAir } from './fx/air.js';
 import { buildDressing } from './world/dressing.js';
-import { loadPhotos, photoMaps, photoGround } from './world/photo.js';
+import { loadPhotos, photoMaps, photoGround, loadSkyLight } from './world/photo.js';
 import { loadProps } from './world/props.js';
 import { Sky } from './world/sky.js';
 import { buildTower } from './world/towerview.js';
@@ -63,6 +63,7 @@ async function boot() {
   // Photo textures, from Medium quality up and only when the textures folder sits beside the game.
   const photos = Q.detail > 0 ? await loadPhotos(['plaster-painted', 'plaster-interior', 'tile-vitrified', 'wood-teak', 'asphalt-plain', 'pavers-interlock', 'dirt', 'grass-patchy', 'concrete-floor']) : {};
   tex.props = Q.detail > 0 ? await loadProps(['sofa-large', 'coffee-table', 'dining-table', 'dining-chair', 'cushion', 'potted-plant-b', 'plastic-chair', 'ac-outdoor-unit', 'dustbin', 'trash-bag', 'cardboard-box']) : {};
+  const skyLight = Q.detail > 0 ? await loadSkyLight(renderer) : null;      // photographed skies light the scene from Medium quality up
   const pm = (name, unit) => (photos[name] ? photoMaps(photos[name], unit) : null);
   tex.photo = { plaster: pm('plaster-painted', 3), interior: pm('plaster-interior', 3), tile: pm('tile-vitrified', 0.6), wood: pm('wood-teak', 1.2) };
   const view = new WorldView(THREE, world.map, scene, { near: Q.near });
@@ -390,6 +391,7 @@ async function boot() {
       player.person.animate(dt, 0, 'ground');
     }
     sky.update(state.hour, state.time, state.started ? player : camera.position);
+    skyLight?.apply(scene, state.hour, state.started && world.indoors(player.x, player.z, player.y));
     const focus = state.started ? player : world.tower;
     world.stream(focus.x, focus.z); view.update(focus.x, focus.z); view.setNight(sky.night); boards.update(sky.night);
     if (home && Math.abs(player.y - home.root.position.y) < 6) home.animate(dt, 0, 'ground');
