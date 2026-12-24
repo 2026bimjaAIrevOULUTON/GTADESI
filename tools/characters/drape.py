@@ -18,11 +18,11 @@ def drape(D, v, tri, pin, key, frames=26):
     q = quads_to_tris(b.f[b.faces("body")])
     u, inv = np.unique(q, return_inverse=True)
     CACHE.mkdir(exist_ok=True)
-    h = hashlib.sha1(b"3" + v.round(5).tobytes() + tri.tobytes() + np.asarray(pin).round(3).tobytes() + D.B.v[u].round(5).tobytes() + str(frames).encode()).hexdigest()[:16]
+    h = hashlib.sha1(b"3" + v.round(5).tobytes() + tri.tobytes() + np.asarray(pin).round(3).tobytes() + D.loose_form.v[u].round(5).tobytes() + str(frames).encode()).hexdigest()[:16]
     out = CACHE / f"{h}.npy"
     if not out.exists():
         with tempfile.NamedTemporaryFile(suffix=".npz", delete=False) as f:
-            np.savez(f, v=v, tri=tri, pin=pin, bv=D.B.v[u], bt=inv.reshape(-1, 3), frames=frames)
+            np.savez(f, v=v, tri=tri, pin=pin, bv=D.loose_form.v[u], bt=inv.reshape(-1, 3), frames=frames)
         subprocess.run([sys.executable, "-W", "ignore", __file__, f.name, str(out)], check=True, stdout=subprocess.DEVNULL)
         os.unlink(f.name)
     return np.load(out)

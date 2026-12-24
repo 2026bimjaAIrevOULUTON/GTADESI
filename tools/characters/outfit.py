@@ -29,6 +29,73 @@ class Dress:
         arms = [i for i, n in enumerate(self.B.names) if any(x in n for x in ("UpperArm", "LowerArm", "Hand", "Thumb", "Index", "Middle", "Ring", "Little"))]
         self.arm = self.W[:, arms].sum(1)
         self.fore = self.W[:, [i for i in arms if "UpperArm" not in self.B.names[i]]].sum(1)
+        tight, self.skin = self.dress_form(14)
+        self.loose_form, self.loose = self.dress_form(50)
+        self.form, self.v, self.n = tight, tight.v, self.skin.n
+
+    def dress_form(self, it):
+        """Clothes are fitted to a smoothed form, like a tailor's dummy, so cloth spans the chest and the top of the legs instead of tracing the body."""
+        import copy
+        v, n = self.B.v, self.skin.n
+        x, y, z = v.T
+        regions = [smoothstep(1.07, 1.14, y) * smoothstep(1.35, 1.28, y) * smoothstep(-0.01, 0.04, z) * (self.arm < 0.3),
+                   smoothstep(0.66, 0.72, y) * smoothstep(0.92, 0.85, y) * smoothstep(0.11, 0.07, np.abs(x))]
+        L = C.lap(self.tri, len(v))
+        f = v.copy()
+        for w in regions:
+            g = f.copy()
+            for _ in range(it):
+                g += (w * 0.6)[:, None] * (L @ g - g)
+            r = ((v - g) * n).sum(1)[w > 0.5]
+            g += n * (np.percentile(np.maximum(r, 0), 97) * w)[:, None]  # sized back up so nothing pokes through
+            f = g
+        form = copy.copy(self.B)
+        form.v = f
+        return form, C.Skin(form)
+
+    def clear(self, q, margin=0.004, it=3):
+        """Keep an outer garment outside everything already worn."""
+        from scipy.spatial import cKDTree
+        for p, n in self.b.cloth_points:
+            t = cKDTree(p)
+            for _ in range(it):
+                d, i = t.query(q, k=3)
+                m = n[i].mean(1)
+                m /= np.maximum(np.linalg.norm(m, axis=1, keepdims=True), 1e-9)
+                sd = np.einsum("nki,nki->nk", q[:, None] - p[i], n[i]).mean(1)
+                q = q + m * np.where(d[:, 0] < 0.03, np.clip(margin - sd, 0, 0.03), 0)[:, None]
+        return q
+
+    def hang(self, q, a, zmid, step=0.012, side=0.19):
+        """Front panels fall like cloth from the shoulders: a straight line to the fullest point of the chest, then straight down."""
+        front = (a < 0.3) & (q[:, 2] > zmid) & (np.abs(q[:, 0]) < side + 0.03)
+        xs = np.arange(-side - 0.03, side + 0.031, step)
+        ys = np.linspace(q[front, 1].min(), q[front, 1].max(), 80)
+        Z = np.full((len(xs), len(ys)), -1.0)
+        for i, x0 in enumerate(xs):
+            m = front & (np.abs(q[:, 0] - x0) < step)
+            if m.sum() < 6:
+                continue
+            p = q[m][:, 1:]
+            p = p[np.argsort(p[:, 0])]
+            hull = []
+            for pt in p:  # upper hull of height against depth
+                while len(hull) > 1 and (hull[-1][0] - hull[-2][0]) * (pt[1] - hull[-2][1]) - (hull[-1][1] - hull[-2][1]) * (pt[0] - hull[-2][0]) >= 0:
+                    hull.pop()
+                hull.append(pt)
+            hull = np.array(hull)
+            Z[i] = np.interp(ys, hull[:, 0], hull[:, 1])
+        ok = Z[:, 0] > -1
+        from scipy.interpolate import RegularGridInterpolator
+        Zs = Z[ok]
+        Zs = (np.roll(Zs, 1, 0) + 2 * Zs + np.roll(Zs, -1, 0)) / 4 if len(Zs) > 3 else Zs
+        Zs[0], Zs[-1] = Z[ok][0], Z[ok][-1]
+        f = RegularGridInterpolator((xs[ok], ys), Zs, bounds_error=False, fill_value=None)
+        z = f(q[:, [0, 1]])
+        k = front * smoothstep(side + 0.03, side - 0.03, np.abs(q[:, 0]))
+        out = q.copy()
+        out[:, 2] = np.where(front, q[:, 2] + np.clip(z - q[:, 2], 0, 0.08) * k, q[:, 2])
+        return out
 
     def along(self, a, c, v=None):
         """Signed distance along a bone, measured from its start."""
@@ -147,17 +214,20 @@ class Dress:
         # hangs from chest and shoulder blades: below the bust the cloth falls straight
         yy = q[:, 1]
         down = smoothstep(1.2, hem, yy) * (1 - a)
-        q = self.skin.push(q, ease * (0.45 + 0.55 * smoothstep(1.36, 1.2, yy)) + a * 0.004 + down * o.get("flare", 0.014))
+        q = self.loose.push(q, ease * (0.45 + 0.55 * smoothstep(1.36, 1.2, yy)) + a * 0.004 + down * o.get("flare", 0.014))
         q = C.smooth(q, t, 14, 0.5)
-        q = self.skin.push(q, np.full(len(q), 0.007))
+        q = self.loose.push(q, np.full(len(q), 0.007))
         if o.get("sim", True):
             import drape
             q = drape.drape(self, q, t, pin=smoothstep(1.27, 1.33, q[:, 1]) * (1 - a), key=(self.b.spec["id"], "shirt"), frames=o.get("frames", 26))
-            q = self.skin.push(q, np.full(len(q), 0.004), 2)
+            q = self.loose.push(q, np.full(len(q), 0.004), 2)
         n = R.vertex_normals(q, t)
         waist = np.exp(-((q[:, 1] - 1.02) / 0.12) ** 2)
         q = self.folds(q, n, o.get("folds", 0.007), seed=5, freq=24, mask=0.35 + 0.65 * np.maximum(waist, a))
-        q = self.skin.push(q, np.full(len(q), 0.004), 2)
+        q = self.loose.push(q, np.full(len(q), 0.004), 2)
+        q = self.clear(q)
+        q = self.hang(q, a, J(B, "chest")[2] + 0.03)
+        q = C.smooth(q, t, 3, 0.4)
         if o.get("open"):
             w0, w1 = o["open"]
             cut = np.abs(q[:, 0]) - np.interp(q[:, 1], [hem, 1.05, 1.25, neck], [w1, (w0 + w1) / 2, w0, w0 * 1.02])
