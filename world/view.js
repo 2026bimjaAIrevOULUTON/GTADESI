@@ -25,7 +25,7 @@ class Mesh {                                        // growing vertex buffers
 
 const PASTEL = [[255, 250, 240], [246, 232, 208], [240, 214, 190], [226, 232, 222], [232, 222, 236], [250, 226, 170], [214, 226, 232], [236, 200, 178]];
 
-const STATION_PIER = [226, 158, 164];               // pink wash on station piers and walls
+const PINK = [226, 158, 164], GREY = [206, 204, 198];     // the pink wash belongs to the Sector 76 station only
 
 export class WorldView {
   /** near: distance within which trees, lamps and every small building are drawn. */
@@ -113,7 +113,8 @@ export class WorldView {
       }
       vec3 far = texture(uGround, vec3(vMap / 47., layer)).rgb;
       diffuseColor.rgb = tx.rgb * vTint.rgb * mix(.8, 1.2, far.g * 1.6);
-      if (layer > 4.5 && layer < 5.5) gGlass = .92;`);
+      if (layer > 4.5 && layer < 5.5) gGlass = .92;
+      gLight = vTint.rgb * vTint.rgb * uNight * vInfo.y * 1.3;`);              // lamps, screens and party lights
     // Lane paint is computed from distance across the road, so it stays sharp at any distance.
     const road = patch(std({ polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -12 }), "road", "", `
       float cls = floor(vInfo.x + .5), hw = vTint.a * 255. / 20., a = abs(vMap.x), aa = fwidth(vMap.x) + .001;
@@ -163,6 +164,7 @@ export class WorldView {
     add(this._buildings(t, full), M.buildings, true, true);
     add(this._metro(t), M.structure, true, true);
     if (full) add(this._features(t), M.structure, true, true);
+    if (full) this._signs(t, g);
     if (full) { this._props(t, g); this._gates(t, g); this._stations(t, g); }
     return g;
   }
@@ -250,8 +252,11 @@ export class WorldView {
       switch (b.kind) {
         case KIND.TOWER: layer = hash(t.x + Math.floor((b.x - t.x) / 170), t.z + Math.floor((b.z - t.z) / 170)) > 0.5 ? LAYER.TOWER_A : LAYER.TOWER_B; break;      // same look within a society
         case KIND.SOCIETY: layer = LAYER.SOCIETY; tint = [255, 255, 255]; break;
+        case KIND.MALL: layer = LAYER.MALL; tint = [255, 252, 246]; break;
+        case KIND.ARCADE: layer = LAYER.ARCADE; tint = [255, 255, 255]; break;
+        case KIND.LUXE: layer = LAYER.LUXE; tint = [255, 255, 255]; break;
         case KIND.OFFICE: layer = b.h > 18 || r > 0.6 ? LAYER.GLASS : LAYER.OFFICE; tint = [235, 240, 244]; break;
-        case KIND.RETAIL: layer = r > 0.5 ? LAYER.OFFICE : LAYER.PLOT; break;
+        case KIND.RETAIL: layer = b.h > 18 ? LAYER.LUXE : r > 0.5 ? LAYER.OFFICE : LAYER.PLOT; break;
         case KIND.SHED: layer = LAYER.SHED; tint = r > 0.7 ? [190, 215, 235] : [245, 243, 238]; break;
         case KIND.CIVIC: layer = LAYER.CIVIC; tint = [255, 250, 240]; break;
         case KIND.TEMPLE: layer = LAYER.TEMPLE; tint = [255, 255, 255]; break;
@@ -290,7 +295,7 @@ export class WorldView {
 
   /** An upright box (or anything convex): ring of [x,z], from y0 to y1. */
   _prism(m, t, ring, y0, y1, color, layer = GROUND.CONCRETE, soffit = -1) {
-    const T = this.THREE, n = ring.length, c = [...color, 255], I = [layer, 0, 0, 0], X = (p) => p[0] - t.x, Z = (p) => p[1] - t.z;
+    const T = this.THREE, n = ring.length, c = [...color.slice(0, 3), 255], I = [layer, color[3] || 0, 0, 0], X = (p) => p[0] - t.x, Z = (p) => p[1] - t.z;
     let area = 0; for (let i = 0, o = n - 1; i < n; o = i++) area += ring[o][0] * ring[i][1] - ring[i][0] * ring[o][1];
     if (area < 0) ring = [...ring].reverse();
     for (let i = 0, o = n - 1; i < n; o = i++) {
@@ -317,7 +322,8 @@ export class WorldView {
   /** The clubhouse, pool, courts, play area, pavilions, roof caps and market canopies of Sector 76. */
   _features(t) {
     const m = new Mesh(), RED = [176, 74, 58], WHITE = [250, 247, 240];
-    for (const f of this.world.index.sector76?.features || []) {
+    const index = this.world.index;
+    for (const f of [...(index.sector76?.features || []), ...(index.features || [])]) {
       const { x, z, w, d } = f;
       if (x < t.x || x >= t.x + t.size || z < t.z || z >= t.z + t.size) continue;
       const g = this.world.groundAt(x, z), box = (X, Z, W, D, a, b, c, L) => this._prism(m, t, [[x + X - W / 2, z + Z - D / 2], [x + X + W / 2, z + Z - D / 2], [x + X + W / 2, z + Z + D / 2], [x + X - W / 2, z + Z + D / 2]], g + a, g + b, c, L);
@@ -331,6 +337,9 @@ export class WorldView {
           m.quad(v(x0, z0), v(x0, z1), v(x1, z1), v(x1, z0));
         }
       };
+      // A square bar between two points given from the feature centre: x, height, z.
+      const bar = (a, b, r, c) => this._bar(m, [x + a[0] - t.x, g + a[1], z + a[2] - t.z], [x + b[0] - t.x, g + b[1], z + b[2] - t.z], r, c);
+      this._landmark(f, { m, t, x, z, w, d, g, box, bar, posts, rail });
       if (f.kind === "canopies") for (let k = 1; k <= f.floors; k++) this._prism(m, t, f.outline, g + k * 3.2 - 0.25, g + k * 3.2 + 0.1, WHITE, GROUND.CONCRETE, 1);   // underside lit like the sky side, or white slabs read brown
       if (f.kind === "cap") { box(0, 0, w - 1.5, d - 1.5, f.y, f.y + 2.8, [214, 200, 180]); this._hip(m, t, x, z, w, d, g + f.y + 2.8, 2.6, RED); }
       if (f.kind === "clubhouse") this._hip(m, t, x, z, w, d, g + 7, 4, RED);
@@ -350,6 +359,122 @@ export class WorldView {
       }
     }
     return m;
+  }
+
+  _bar(m, a, b, r, color) {
+    const T = this.THREE, A = new T.Vector3(...a), D = new T.Vector3(...b).sub(A), L = D.length() || 1, k = [...color.slice(0, 3), 255], I = [GROUND.CONCRETE, color[3] || 0, 0, 0];
+    D.divideScalar(L);
+    const u = new T.Vector3(0, 1, 0).cross(D); if (u.lengthSq() < 1e-4) u.set(1, 0, 0); u.normalize();
+    const w = D.clone().cross(u);
+    for (const [p, q] of [[u, w], [w, u.clone().negate()], [u.clone().negate(), w.clone().negate()], [w.clone().negate(), u]]) {
+      const v = (s, e, uu, vv) => { const o = A.clone().addScaledVector(D, e * L).addScaledVector(p, r).addScaledVector(q, s * r); return m.v(o.x, o.y, o.z, p.x, p.y, p.z, uu, vv, k, I); };
+      m.quad(v(-1, 0, 0, 0), v(1, 0, r * 2, 0), v(1, 1, r * 2, L), v(-1, 1, 0, L));
+    }
+  }
+
+  /** Decoration for the well-known places outside Sector 76. */
+  _landmark(f, { m, t, x, z, w, d, g, box, bar }) {
+    const ring = (r, n, X = 0, Z = 0) => Array.from({ length: n }, (_, k) => [x + X + Math.cos((k / n) * Math.PI * 2) * r, z + Z + Math.sin((k / n) * Math.PI * 2) * r]);
+    const STEEL = [225, 228, 230], CARS = [[214, 60, 50], [240, 180, 40], [40, 130, 190], [60, 150, 90]];
+    // Stacked discs make every round roof here: list of [radius, height].
+    const turned = (steps, c, X = 0, Z = 0, n = 16) => {
+      const k = [...c, 255], I = [GROUND.CONCRETE, 0, 0, 0];
+      for (let i = 0; i + 1 < steps.length; i++) {
+        const [r0, y0] = steps[i], [r1, y1] = steps[i + 1], l = Math.hypot(y1 - y0, r0 - r1) || 1, ny = (r0 - r1) / l, nr = (y1 - y0) / l;
+        for (let j = 0; j < n; j++) {
+          const v = (r, y, q) => { const a = (q / n) * Math.PI * 2; return m.v(x + X + Math.cos(a) * r - t.x, g + y, z + Z + Math.sin(a) * r - t.z, Math.cos(a) * nr, ny, Math.sin(a) * nr, (q * 6) / n, y, k, I); };
+          m.quad(v(r0, y0, j), v(r1, y1, j), v(r1, y1, j + 1), v(r0, y0, j + 1));
+        }
+      }
+    };
+    const dome = (r, y, c, X, Z) => turned([...Array.from({ length: 7 }, (_, i) => [r * Math.cos((i / 6) * 1.45), y + r * 0.85 * Math.sin((i / 6) * 1.45)]), [r * 0.05, y + r * 1.15]], c, X, Z, r > 5 ? 24 : 10);
+    if (f.kind === "xmas") {
+      this._prism(m, t, ring(2.6, 12), g, g + 0.7, [170, 40, 40]); box(0, 0, 0.6, 0.6, 0.7, 2, [110, 80, 55]);
+      for (let i = 0; i < 6; i++) turned([[3.4 - i * 0.52, 1.8 + i * 1.65], [0.5, 4.3 + i * 1.65]], i % 2 ? [44, 112, 60] : [36, 96, 52]);
+      for (let i = 0; i < 60; i++) { const q = i / 60, a = i * 2.4, r = 3.3 * (1 - q) + 0.15; box(Math.cos(a) * r, Math.sin(a) * r, 0.24, 0.24, 1.9 + q * 9.6, 2.14 + q * 9.6, [...CARS[i % 4], 1]); }
+      box(0, 0, 0.7, 0.7, 12.2, 12.9, [250, 210, 70, 1]);
+    }
+    if (f.kind === "stage") {
+      box(0, 0, w, d, 0, 1, [60, 56, 66]); for (const s of [-1, 1]) for (const q of [-1, 1]) box((s * w) / 2, (q * d) / 2, 0.35, 0.35, 0, 6.5, STEEL);
+      for (const q of [-1, 1]) { bar([-w / 2, 6.4, (q * d) / 2], [w / 2, 6.4, (q * d) / 2], 0.18, STEEL); bar([(q * w) / 2, 6.4, -d / 2], [(q * w) / 2, 6.4, d / 2], 0.18, STEEL); box(q * (w / 2 - 1.2), -d / 2 + 1, 1.4, 1.2, 1, 4.4, [36, 36, 42]); }
+      box(0, d / 2 - 0.4, w - 1, 0.2, 1.2, 6, [150, 50, 135, 1]);
+      for (let i = -3; i <= 3; i++) box(i * 1.8, -d / 2, 0.4, 0.4, 5.9, 6.2, [[255, 90, 90, 1], [90, 170, 255, 1]][i & 1]);
+    }
+    if (f.kind === "lights") {                                  // poles with strings of warm bulbs
+      for (const s of [-1, 1]) for (let i = 0; i <= 4; i++) box((i / 4 - 0.5) * w, (s * d) / 2, 0.14, 0.14, 0, 5.2, [60, 58, 60]);
+      for (let i = 0; i <= 4; i++) for (let j = 0; j < 14; j++) { const at = (q) => [(i / 4 - 0.5) * w, 5.2 - 1.1 * Math.sin(q * Math.PI), (q - 0.5) * d], p = at(j / 14), q = at((j + 1) / 14); bar(p, q, 0.02, [40, 38, 40]); box(p[0], p[2], 0.16, 0.16, p[1] - 0.2, p[1], [255, 206, 120, 1]); }
+      for (const s of [-1, 1]) for (let j = 0; j < 24; j++) { const at = (q) => [(q - 0.5) * w, 5.2 - 0.6 * Math.abs(Math.sin(q * Math.PI * 4)), (s * d) / 2], p = at(j / 24), q = at((j + 1) / 24); bar(p, q, 0.02, [40, 38, 40]); box(p[0], p[2], 0.16, 0.16, p[1] - 0.2, p[1], [255, 206, 120, 1]); }
+    }
+    if (f.kind === "wheel") {
+      const r = w / 2 - 2, y = r + 4, n = 20, at = (k, s) => { const a = (k / n) * Math.PI * 2; return [Math.cos(a) * r, y + Math.sin(a) * r, s * 1.4]; };
+      for (let k = 0; k < n; k++) { for (const s of [-1, 1]) { bar(at(k, s), at(k + 1, s), 0.16, [...CARS[(k >> 1) % 4], 0.8]); if (k % 2 === 0) bar([0, y, s * 1.4], at(k, s), 0.08, STEEL); } const p = at(k, 0); box(p[0], 0, 1.7, 1.7, p[1] - 2.3, p[1] - 0.3, CARS[k % 4]); }
+      for (const s of [-1, 1]) for (const q of [-1, 1]) bar([q * r * 0.45, 0, s * 3], [0, y, s * 1.8], 0.4, [240, 240, 238]);
+      bar([0, y, -2.4], [0, y, 2.4], 0.7, [214, 60, 50]);
+    }
+    if (f.kind === "coaster") {
+      const n = 72, at = (k) => { const a = (k / n) * Math.PI * 2; return [Math.cos(a) * (w / 2) * (1 - 0.18 * Math.sin(a * 3)), 7 + 5.5 * Math.sin(a * 2 + 1) + 3.5 * Math.sin(a * 5), Math.sin(a) * (d / 2)]; };
+      for (let k = 0; k < n; k++) { const p = at(k), q = at(k + 1), l = Math.hypot(q[0] - p[0], q[2] - p[2]) || 1, ox = (-(q[2] - p[2]) / l) * 0.6, oz = ((q[0] - p[0]) / l) * 0.6; for (const s of [-1, 1]) bar([p[0] + ox * s, p[1], p[2] + oz * s], [q[0] + ox * s, q[1], q[2] + oz * s], 0.12, [214, 60, 50]); if (k % 3 === 0) bar([p[0], 0, p[2]], [p[0], p[1], p[2]], 0.18, STEEL); }
+    }
+    if (f.kind === "dome") {
+      const S = [246, 214, 176];
+      box(0, 0, w, w, 9, 11, S); turned([[14, 11], [14, 16]], S, 0, 0, 24); dome(14, 16, S);
+      for (const X of [-1, 1]) for (const Z of [-1, 1]) { turned([[4, 11], [4, 13]], S, X * 16, Z * 16, 10); dome(4, 13, S, X * 16, Z * 16); }
+      for (let i = -4; i <= 4; i++) for (const s of [-1, 1]) { box(i * 9, s * 66, 1.6, 1.6, 0, 9, S); dome(1.3, 9, S, i * 9, s * 66); }
+    }
+    if (f.kind === "spires") for (const [X, Z, r] of [[0, 0, 7], [-15, 6, 4.5], [15, 6, 4.5]]) turned([[r, 17], [r * 0.98, 21], [r * 0.8, 21 + r * 1.2], [r * 0.5, 21 + r * 2.3], [r * 0.2, 21 + r * 3], [0.05, 21 + r * 3.4]], [240, 226, 200], X, Z, 12);
+    if (f.kind === "stadium") {
+      const n = 40, a = (k) => (k / n) * Math.PI * 2, k = (c) => [...c, 255], I = [GROUND.CONCRETE, 0, 0, 0], v = (r, y, j, c) => m.v(x + Math.cos(a(j)) * r * (w / 200) - t.x, g + y, z + Math.sin(a(j)) * r * (d / 200) - t.z, -Math.cos(a(j)) * 0.6, 0.8, -Math.sin(a(j)) * 0.6, j * 3, r, k(c), I);
+      for (let j = 0; j < n; j++) {
+        if (j % 10 === 0) continue;                             // four ways in
+        for (let q = 0; q < 5; q++) m.quad(v(80 + q * 4, 1 + q * 1.7, j, CARS[(q + (j >> 2)) % 4]), v(80 + q * 4, 1 + q * 1.7, j + 1, CARS[(q + (j >> 2)) % 4]), v(84 + q * 4, 1 + (q + 1) * 1.7, j + 1, CARS[(q + (j >> 2)) % 4]), v(84 + q * 4, 1 + (q + 1) * 1.7, j, CARS[(q + (j >> 2)) % 4]));
+        const p = (r, J) => [x + Math.cos(a(J)) * r * (w / 200), z + Math.sin(a(J)) * r * (d / 200)];
+        this._prism(m, t, [p(100, j), p(100, j + 1), p(101, j + 1), p(101, j)], g, g + 10.5, [214, 208, 196]);
+      }
+      for (const s of [-1, 1]) for (const q of [-1, 1]) { const X = s * 76, Z = q * 76; bar([X, 0, Z], [X, 42, Z], 0.7, STEEL); box(X, Z, 7, 7, 42, 47, [235, 238, 240]); }
+    }
+    if (f.kind === "terraces") for (const y of f.levels) {
+      this._prism(m, t, f.outline, g + y - 0.3, g + y, [246, 240, 228], GROUND.CONCRETE, 1);
+      f.outline.forEach((p, i) => { const q = f.outline[(i + 1) % f.outline.length], A = [p[0] - x, y + 1, p[1] - z], D = [q[0] - x, y + 1, q[1] - z], n = Math.ceil(Math.hypot(D[0] - A[0], D[2] - A[2]) / 4); bar(A, D, 0.05, [60, 58, 60]); for (let k = 0; k < n; k++) { const X = A[0] + ((D[0] - A[0]) * k) / n, Z = A[2] + ((D[2] - A[2]) * k) / n; box(X, Z, 0.07, 0.07, y, y + 1, [60, 58, 60]); if (k % 2) box(X, Z, 0.9, 0.9, y, y + 0.9, [70, 112, 58]); } });
+    }
+    if (f.kind === "arch") {
+      const ux = Math.cos(f.heading), uz = -Math.sin(f.heading), nx = Math.sin(f.heading) * 0.25, nz = Math.cos(f.heading) * 0.25, r = w / 2, P = [[-r, 0], [-r, d - r], ...Array.from({ length: 9 }, (_, k) => [-Math.cos(((k + 1) / 10) * Math.PI) * r, d - r + Math.sin(((k + 1) / 10) * Math.PI) * r]), [r, d - r], [r, 0]].map(([a, y]) => [ux * a + nx, y, uz * a + nz]);
+      for (let i = 0; i + 1 < P.length; i++) bar(P[i], P[i + 1], 0.55, [250, 246, 236]);
+      for (let i = 0; i + 1 < P.length; i++) bar(P[i].map((v, k) => v + [nx, 0, nz][k] * 2.4), P[i + 1].map((v, k) => v + [nx, 0, nz][k] * 2.4), 0.12, [255, 190, 110, 1]);
+      for (const a of [-r / 3, r / 3]) bar([ux * a + nx, 0, uz * a + nz], [ux * a + nx, d - 1, uz * a + nz], 0.16, [250, 246, 236]);
+    }
+    if (f.kind === "stall") {
+      box(0, 0, 2, 1, 0.35, 1, [176, 48, 40]); box(0, 0, 2.1, 1.1, 1, 1.06, STEEL); for (const s of [-1, 1]) for (const q of [-1, 1]) { box(s * 0.95, q * 0.45, 0.05, 0.05, 1, 2.2, STEEL); box(s * 0.7, q * 0.5, 0.45, 0.08, 0, 0.45, [30, 30, 32]); }
+      box(0, 0, 2.5, 1.7, 2.2, 2.28, [236, 180, 60]); this._prism(m, t, ring(0.32, 10, -0.5), g + 1.06, g + 1.5, STEEL); box(0, 0, 1.6, 0.08, 2.08, 2.16, [255, 244, 220, 1]); this._prism(m, t, ring(0.3, 10, 0.3), g + 1.06, g + 1.3, STEEL);
+      for (const s of [-1, 1]) box(s * 1.7, 0.4, 0.32, 0.32, 0, 0.45, [40, 90, 160]);
+    }
+  }
+
+  /** Name boards of the well-known places in a tile: one canvas, one mesh. */
+  _signs(t, g) {
+    const T = this.THREE, W = this.world, inside = (q) => q.x >= t.x && q.x < t.x + t.size && q.z >= t.z && q.z < t.z + t.size;
+    const list = (W.index.signs || []).filter(inside);
+    for (const f of W.index.features || []) if (f.kind === "stall" && f.text && inside(f)) list.push({ x: f.x + Math.sin(f.heading) * 0.9, z: f.z + Math.cos(f.heading) * 0.9, y: 2.5, w: 2.4, h: 0.5, heading: f.heading, text: f.text, sub: "", style: "shop" });
+    if (!list.length) return;
+    const H = 128, c = document.createElement("canvas"); c.width = 1024; c.height = H * list.length;
+    const p = c.getContext("2d"), pos = [], nor = [], uv = [], idx = [], NEON = ["#ff4fa0", "#41e0ff", "#ffb733", "#8dff6a", "#c58bff"], BOARD = [["#a3202c", "#fff3d6"], ["#0e4f63", "#ffffff"], ["#e3a21a", "#231709"], ["#23633b", "#ffffff"], ["#4a2368", "#ffe2f1"]];
+    p.textAlign = "center"; p.textBaseline = "middle";
+    list.forEach((s, i) => {
+      const neon = s.style === "neon", ink = NEON[i % 5], [bg, fg] = s.style === "shop" ? BOARD[i % 5] : neon ? ["#120d18", ink] : ["#1a2430", "#fff1d0"], wide = Math.min(1024, (H * s.w) / s.h), y = i * H, sq = 1024 / wide, font = '"Khand","Nirmala UI","Noto Sans Devanagari",sans-serif';
+      p.save(); p.translate(0, y); p.beginPath(); p.rect(0, 0, 1024, H); p.clip(); p.fillStyle = bg; p.fillRect(0, 0, 1024, H); p.scale(sq, 1);
+      if (neon) { p.strokeStyle = ink; p.lineWidth = 4; p.strokeRect(8, 8, wide - 16, H - 16); p.shadowColor = ink; p.shadowBlur = 18; }
+      p.fillStyle = fg; p.font = `700 ${s.sub ? 66 : 82}px ${font}`; p.fillText(s.text, wide / 2, s.sub ? 48 : 68, wide - 44);
+      if (s.sub) { p.font = `600 34px ${font}`; p.fillStyle = "#e8b75a"; p.fillText(s.sub, wide / 2, 101, wide - 60); }
+      p.restore();
+      const nx = Math.sin(s.heading), nz = Math.cos(s.heading), yy = W.groundAt(s.x, s.z) + s.y, o = pos.length / 3, v1 = 1 - (i + 0.01) / list.length, v0 = 1 - (i + 0.99) / list.length;
+      for (const [a, b, u, v] of [[-1, -1, 0, v0], [1, -1, 1, v0], [1, 1, 1, v1], [-1, 1, 0, v1]]) { pos.push(s.x - t.x + (nz * a * s.w) / 2 + nx * 0.06, yy + (b * s.h) / 2, s.z - t.z - (nx * a * s.w) / 2 + nz * 0.06); nor.push(nx, 0, nz); uv.push(u, v); }
+      idx.push(o, o + 1, o + 2, o, o + 2, o + 3);
+    });
+    const map = new T.CanvasTexture(c); map.colorSpace = T.SRGBColorSpace; map.anisotropy = 8;
+    const geo = new T.BufferGeometry(); geo.setAttribute("position", new T.Float32BufferAttribute(pos, 3)); geo.setAttribute("normal", new T.Float32BufferAttribute(nor, 3)); geo.setAttribute("uv", new T.Float32BufferAttribute(uv, 2)); geo.setIndex(idx);
+    const mat = new T.MeshStandardMaterial({ map, roughness: 0.55, emissive: 0xffffff, emissiveMap: map, emissiveIntensity: 0.15 }), e = new T.Mesh(geo, mat);
+    e.position.set(t.x, 0, t.z);
+    e.onBeforeRender = () => { mat.emissiveIntensity = 0.15 + this.uniforms.uNight.value * 1.1; };
+    e.userData.own = true; e.userData.dispose = () => { map.dispose(); mat.dispose(); }; g.add(e);
   }
 
   /** Elevated metro: deck, side walls and single round piers every 28 m, one between paired tracks. */
@@ -442,6 +567,7 @@ export class WorldView {
     const T = this.THREE;
     for (const q of this.world.index.stations || []) {
       if (q.x < t.x || q.x >= t.x + t.size || q.z < t.z || q.z >= t.z + t.size) continue;
+      const STATION_PIER = Math.hypot(q.x, q.z) < 1500 ? PINK : GREY;
       const m = new Mesh(), o = new T.Group(), L = 130, W = 20;
       const box = (a, h, d, X, Y, Z, layer, c) => {
         const I = [layer, 0, 0, 0], k = [...c, 255];

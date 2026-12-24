@@ -1,8 +1,8 @@
 // Every surface is drawn here in code, so nothing is downloaded and there is no
 // photo or map imagery to license. RGB is colour; alpha is glass (used for shine
 // and for lit windows at night).
-export const LAYER = { PLOT: 0, DENSE: 1, TOWER_A: 2, TOWER_B: 3, GLASS: 4, OFFICE: 5, SHED: 6, CIVIC: 7, TEMPLE: 8, SHOPS_A: 9, SHOPS_B: 10, ROOF: 11, ROOF_TANKS: 12, BRICK: 13, WALL: 14, SOCIETY: 15 };
-const COUNT = 16;
+export const LAYER = { PLOT: 0, DENSE: 1, TOWER_A: 2, TOWER_B: 3, GLASS: 4, OFFICE: 5, SHED: 6, CIVIC: 7, TEMPLE: 8, SHOPS_A: 9, SHOPS_B: 10, ROOF: 11, ROOF_TANKS: 12, BRICK: 13, WALL: 14, SOCIETY: 15, MALL: 16, LUXE: 17, ARCADE: 18 };
+const COUNT = 19;
 export const FACADE_BAYS = 4, FACADE_FLOORS = 4, BAY = 3.2, FLOOR = 3.2;
 
 function rng(s) { return () => { s = (s + 0x6d2b79f5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
@@ -129,6 +129,32 @@ const PAINT = {
         for (let i = 0; i < 3; i++) s.box(x + s.r() * 116, y + 100, 2 + s.r() * 4, 14 + s.r() * 12, "rgba(70,58,46,.3)");
       }
     }
+  },
+  // Mall: pale stone panels, a tall glass bay, poster bays and thin lit strips.
+  [LAYER.MALL](s) {
+    s.box(0, 0, 512, 512, "#d6cdbf"); s.grime(40, 0.14);
+    for (let y = 0; y < 512; y += 64) s.box(0, y, 512, 1.6, "rgba(90,80,70,.4)");
+    for (let x = 0; x < 512; x += 64) s.box(x, 0, 1.6, 512, "rgba(90,80,70,.35)");
+    for (let f = 0; f < 4; f++) for (let i = 0; i < 3; i++) s.glass(20 + i * 52, f * B + 4, 48, 118, "#4f7488");
+    s.solid(180, 0, 6, 512, "#8d5a2c"); s.solid(12, 0, 6, 512, "#8d5a2c");
+    for (const [x, y, w, h] of [[228, 40, 252, 170], [228, 296, 120, 170]]) { s.glass(x, y, w, h, "#46697c"); for (let i = 42; i < w; i += 42) s.solid(x + i, y, 4, h, "#a9adad"); s.solid(x, y + h / 2, w, 4, "#a9adad"); s.shade(x, y, w, 40, 0.4); }
+    s.solid(368, 296, 112, 170, "#7d3048"); s.box(378, 306, 92, 150, "#b5445f"); s.box(402, 330, 44, 70, "#f0c27a"); s.box(390, 418, 68, 9, "#f7e6cc");
+    for (const y of [250, 506]) { s.glass(196, y, 316, 5, "#fff1cf"); s.box(196, y, 316, 5, "#fff1cf"); }
+  },
+  // Long orange and ochre block: cream bands, brown vertical strips, plain square windows.
+  [LAYER.ARCADE](s) {
+    s.box(0, 0, 512, 512, "#cf7a3a"); s.box(256, 0, 256, 512, "#d99a4c"); s.grime(60, 0.22);
+    for (let f = 0; f < 4; f++) {
+      const y = f * B; s.solid(0, y + 104, 512, 18, "#f0e4cd"); s.shade(0, y + 122, 512, 6, 0.35);
+      for (let b = 0; b < 8; b++) { s.solid(b * 64 + 13, y + 31, 38, 50, "#f0e4cd"); s.glass(b * 64 + 17, y + 35, 30, 42, "#3f5560"); }
+    }
+    for (const x of [0, 192, 256, 448]) s.solid(x, 0, 11, 512, "#6d3f28");
+  },
+  // Dark curtain wall with bright fins, for new towers and showrooms.
+  [LAYER.LUXE](s) {
+    s.box(0, 0, 512, 512, "#1c262e");
+    for (let f = 0; f < 4; f++) for (let b = 0; b < 8; b++) { s.glass(b * 64 + 3, f * B + 3, 58, 104, ["#335263", "#2c4757", "#3d6071"][Math.floor(s.r() * 3)]); s.solid(b * 64 + 3, f * B + 109, 58, 16, "#2a343b"); }
+    for (const x of [0, 256]) s.solid(x, 0, 10, 512, "#c9cdd0");
   },
   [LAYER.GLASS](s) {
     s.box(0, 0, 512, 512, "#2c3b46");

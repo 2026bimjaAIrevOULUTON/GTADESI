@@ -16,6 +16,7 @@ import shapely
 from scipy.ndimage import gaussian_filter, map_coordinates
 from shapely import STRtree
 
+import landmarks
 import sector76
 from area import BBOX, REGION, RELEASE, TERRAIN_STEP, TILE, to_lonlat, to_xz, terrain_pixel
 
@@ -30,19 +31,19 @@ ROADS = {
 METRO, RAILWAY = 20, 21
 BRIDGE, LINK = 1, 2
 AREAS = {"park": 0, "grass": 1, "wood": 2, "farm": 3, "water": 4, "paved": 5, "sand": 6, "pitch": 7, "garden": 8, "court": 9}
-HOUSE, TOWER, OFFICE, RETAIL, SHED, CIVIC, TEMPLE, DENSE, WALL, SOCIETY = range(10)
+HOUSE, TOWER, OFFICE, RETAIL, SHED, CIVIC, TEMPLE, DENSE, WALL, SOCIETY, MALL, LUXE, ARCADE = range(13)
 SHOP = 0x40       # ground floor is shops
 SIGNAL, LAMP, BUS_STOP, PYLON = range(4)
 
 
-AROUND = None
+AROUND, AT = None, (0, 0)
 
 
 def load(cache, kind):
     t = pq.read_table(os.path.join(cache, f"raw_{kind}.parquet"))
     g = shapely.from_wkb(t["geometry"].to_numpy(zero_copy_only=False))
     if AROUND:
-        w, n = to_lonlat(-AROUND, -AROUND); e, s = to_lonlat(AROUND, AROUND)
+        w, n = to_lonlat(AT[0] - AROUND, AT[1] - AROUND); e, s = to_lonlat(AT[0] + AROUND, AT[1] + AROUND)
         near = shapely.intersects(g, shapely.box(w, s, e, n))
         t, g = t.filter(near), g[near]
     g = shapely.transform(g, lambda c: np.column_stack(to_xz(c[:, 0], c[:, 1])))
@@ -348,6 +349,100 @@ def split_towers(q):
     return parts
 
 
+def mark_shops(cache, g, kind, height):
+    """Buildings that hold several listed shops get shopfronts. Only counts are used, never names."""
+    path = os.path.join(cache, "raw_place.parquet")
+    if not os.path.exists(path):
+        return
+    t = pq.read_table(path)
+    p = shapely.from_wkb(t["geometry"].to_numpy(zero_copy_only=False))
+    p = shapely.points(*to_xz(shapely.get_x(p), shapely.get_y(p)))
+    at, dist = shapely.STRtree(g).query_nearest(p, max_distance=8, return_distance=True, all_matches=False)
+    n = np.bincount(at[1], minlength=len(g))
+    area = shapely.area(g)
+    low = np.isin(kind & 15, (HOUSE, DENSE)) & (n >= 2) & (height < 20)
+    kind[low] = kind[low] & 15 | SHOP
+    big = np.isin(kind & 15, (OFFICE, RETAIL)) & (n >= 3) & (area < 9000)
+    kind[big] |= SHOP
+    print(int(low.sum() + big.sum()), "buildings with listed shops")
+
+
+def wall_board(q, x, z, w, h, y):
+    """Lay a board flat on the wall of q nearest to x, z. Returns centre, height and heading."""
+    co = shapely.get_coordinates(shapely.orient_polygons(q, exterior_cw=False))
+    best = None
+    for a, b in zip(co[:-1], co[1:]):
+        l = math.hypot(*(b - a))
+        if l < min(w, 10):
+            continue
+        u = (b - a) / l
+        s = min(max((np.array([x, z]) - a) @ u, w / 2), max(l - w / 2, w / 2))
+        p = a + u * s
+        d = math.hypot(x - p[0], z - p[1])
+        if best is None or d < best[0]:
+            nx, nz = u[1], -u[0]
+            best = d, p[0] + nx * .35, p[1] + nz * .35, math.atan2(nx, nz)
+    if best is None:
+        return None
+    return {"x": round(best[1], 1), "z": round(best[2], 1), "y": y, "w": w, "h": h, "heading": round(best[3], 3)}
+
+
+def landmark_signs(shape, market):
+    """Boards for the famous places. shape maps a key to the outline that was written to the tiles,
+    market lists the outlines of the Sector 76 shop rows."""
+    signs = []
+    for key, sector, x, z, kind, h, front in landmarks.PLACES:
+        if key not in shape or front is None:
+            continue
+        big = kind in ("mall", "arcade")
+        s = wall_board(shape[key], *front, 26 if big else 15, 5 if big else 3, h - (4 if big else 5) if h > 9 else 3.6)
+        text, sub = landmarks.NAMES[key]
+        if s:
+            signs.append({**s, "text": text, "sub": sub, "style": "mall" if big else "plain"})
+    for text, x, z in landmarks.SHOPS:
+        s = wall_board(market[int(np.argmin([shapely.distance(q, shapely.Point(x, z)) for q in market]))], x, z, 5.6, .95, 2.72)
+        if s:
+            signs.append({**s, "text": text, "sub": "", "style": "shop"})
+    if "clubs38" in shape:
+        for n, (x, z) in enumerate(landmarks.CLUB_FRONTS):
+            s = wall_board(shape["clubs38"], x, z, 9, 1.9, 3.4 if n % 2 else 8.8)
+            if s:
+                signs.append({**s, "text": landmarks.CLUBS[n % len(landmarks.CLUBS)], "sub": "", "style": "neon"})
+    return signs
+
+
+def landmark_features(shape, roads):
+    out = [{"kind": k, "x": x, "z": z, "w": w, "d": d, "status": "position is a guess"} for k, x, z, w, d in landmarks.FEATURES]
+    out += [{"kind": "stall", "text": n, "x": x, "z": z, "w": 2, "d": 1.2, "heading": r} for n, x, z, r in landmarks.STALLS]
+    for x, z, n in landmarks.CARTS:
+        near = [r for r in roads if r[1] >= 3 and r[0].distance(shapely.Point(x, z)) < 60 and r[0].length > 40]
+        if not near:
+            continue
+        r = min(near, key=lambda q: q[0].distance(shapely.Point(x, z)))
+        at = r[0].project(shapely.Point(x, z))
+        others = shapely.union_all([q[0] for q in roads if q is not r and q[0].distance(shapely.Point(x, z)) < 60] or [shapely.Point(1e6, 0)])
+        def spot(s, side):
+            p, q = r[0].interpolate(s), r[0].interpolate(s + 1)
+            o = side * (r[2] / 2 + 1.5)
+            return shapely.Point(p.x - (q.y - p.y) * o, p.y + (q.x - p.x) * o)
+        side = max((1, -1), key=lambda k: others.distance(spot(min(max(at, 5), r[0].length - 5), k)))
+        for i in range(n):
+            s = at + (i - n / 2) * 6.5
+            if not 5 < s < r[0].length - 5:
+                continue
+            p = spot(s, side)
+            out.append({"kind": "stall", "text": "", "x": round(p.x, 1), "z": round(p.y, 1), "w": 2, "d": 1.2, "heading": 0})
+    if "clubs38" in shape:
+        q = shapely.simplify(shapely.buffer(shape["clubs38"], 2.6, join_style="mitre"), 1)
+        c = q.centroid
+        out.append({"kind": "terraces", "x": round(c.x, 1), "z": round(c.y, 1), "levels": [5.6, 11, 16.4], "outline": np.round(shapely.get_coordinates(q)[:-1], 1).tolist()})
+    if "mall75" in shape:
+        for z in (-820, -757, -700):
+            b = wall_board(shape["mall75"], -440, z, 12, 14, 0)
+            out.append({"kind": "arch", "x": b["x"], "z": b["z"], "w": 12, "d": 14, "heading": b["heading"]})
+    return out
+
+
 def society_features(g, height, mine):
     """Shapes the view draws from sector76.GROUNDS and MARKETS: canopies, clubhouse, pool, courts and so on."""
     out = [{"kind": k, "x": x, "z": z, "w": w, "d": d, "status": "position is a guess"} for k, x, z, w, d in sector76.GROUNDS]
@@ -367,7 +462,9 @@ def society_features(g, height, mine):
 def gate_facing(x, z, roads):
     """Direction and width of the road through a gate."""
     p = shapely.Point(x, z)
-    r = min((q for q in roads if q[0].distance(p) < 15), key=lambda q: q[0].distance(p))
+    r = min((q for q in roads if q[0].distance(p) < 15), key=lambda q: q[0].distance(p), default=None)
+    if r is None:                           # only in a --around test build somewhere else
+        return {"heading": 0, "width": 6}
     at = r[0].project(p)
     a, b = r[0].interpolate(max(0, at - 2)), r[0].interpolate(min(r[0].length, at + 2))
     return {"heading": round(math.atan2(b.x - a.x, b.y - a.y), 3), "width": r[2]}
@@ -377,10 +474,12 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--cache", default=".world-cache")
     ap.add_argument("--out", default="world/data")
-    ap.add_argument("--around", type=float, metavar="M", help="quick test build: only this many metres around 0,0")
+    ap.add_argument("--around", type=float, metavar="M", help="quick test build: only this many metres around --at")
+    ap.add_argument("--at", default="0,0", metavar="X,Z")
     a = ap.parse_args()
-    global AROUND
+    global AROUND, AT
     AROUND = a.around
+    AT = tuple(map(float, a.at.split(",")))
 
     x0, z1 = to_xz(BBOX[0], BBOX[1]); x1, z0 = to_xz(BBOX[2], BBOX[3])
     TX, TZ = (math.ceil(x0 / TILE), math.floor(x1 / TILE)), (math.ceil(z0 / TILE), math.floor(z1 / TILE))
@@ -393,7 +492,14 @@ def main():
     g = shapely.make_valid(g)
     ok = (shapely.get_dimensions(g) == 2) & (shapely.area(g) >= 22) & ~np.array(t["is_underground"].to_pylist(), bool)
     t, g = t.filter(ok), g[ok]
+    extra = [shapely.Polygon(p) for _, p in landmarks.ADD]
+    ok = ~np.any([shapely.contains(p, shapely.centroid(g)) for p in extra], axis=0)
+    ok &= ~np.any([(shapely.distance(p, g) < 8) & (shapely.area(g) < 500) for p in extra], axis=0)       # huts on the forecourt
+    t, g = t.filter(ok), g[ok]
     kind, height, known = guess_buildings(a.cache, g, t, roads)
+    mark_shops(a.cache, g, kind, height)
+    for x, z, r in landmarks.NO_HOMES:
+        kind[(shapely.distance(g, shapely.Point(x, z)) < r) & np.isin(kind & 15, (HOUSE, DENSE))] = CIVIC
     for _, x, z, fl in sector76.MARKETS:
         i = np.argmin(shapely.distance(g, shapely.Point(x, z)))
         kind[i], height[i], known[i] = RETAIL | SHOP, round(fl * 3.2), True
@@ -433,11 +539,26 @@ def main():
     parts = [{"x": round(g[i].centroid.x, 1), "z": round(g[i].centroid.y, 1), "floors": round(height[i] / 3.2)} for i in order]
     print(len(parts), "towers in the society")
     features = society_features(g, height, mine)
+    places = {}
+    for p in extra:
+        g = np.append(g, p); kind = np.append(kind, LUXE); height = np.append(height, 20); known = np.append(known, False)
+    for key, sector, x, z, k, h, front in landmarks.PLACES:
+        away = shapely.distance(g, shapely.Point(x, z))
+        i = int(np.argmin(away))
+        if away[i] > 40:
+            continue
+        kind[i], height[i], known[i] = {"mall": MALL, "arcade": ARCADE, "luxe": LUXE, "civic": CIVIC, "temple": TEMPLE, "retail": RETAIL | SHOP, None: kind[i]}[k], h or height[i], False
+        places[i] = key
+    written, market = {}, []
+    for _, x, z, _ in sector76.MARKETS:
+        q = g[int(np.argmin(shapely.distance(g, shapely.Point(x, z))))]
+        market.append(shapely.oriented_envelope(q))
     fence = [(*f, WALL) for f in walls(comp, roads, g)]
     x0_, z0_, x1_, z1_ = sector76.OPEN_FRONT
     fence = [f for f in fence if not (x0_ < (f[0][0] + f[1][0]) / 2 < x1_ and z0_ < (f[0][1] + f[1][1]) / 2 < z1_)]
     for xa, za, xb, zb, deep, h in sector76.STRIPS:
         fence.append((np.array([xa, za + deep / 2]), np.array([xb, zb + deep / 2]), deep, h, RETAIL | SHOP))
+        market.append(shapely.buffer(shapely.LineString([(xa, za + deep / 2), (xb, zb + deep / 2)]), deep / 2, cap_style="flat"))
     lawn = [comp[0][k] for k in home]
     print(int(comp[1].sum()), "gated societies,", len(fence), "wall pieces")
     box = shapely.oriented_envelope(g)
@@ -446,7 +567,7 @@ def main():
     area = shapely.area(g)
     nbox = 0
     for i in range(len(g)):
-        if fill[i] > .8 or area[i] < 90:
+        if (fill[i] > .8 or area[i] < 90) and i not in places:
             c = shapely.get_coordinates(box[i])
             e, f = c[1] - c[0], c[2] - c[1]
             w, d = math.hypot(*e), math.hypot(*f)
@@ -469,6 +590,8 @@ def main():
                 continue
             p = shapely.orient_polygons(p)
             co = shapely.get_coordinates(p)[:-1][:255]
+            if i in places:
+                written[places[i]] = shapely.Polygon(co)
             cx, cz = (co.min(0) + co.max(0)) / 2
             rec, name = (co - (cx, cz), int(height[i]), int(kind[i])), "polys"
         tx, tz = math.floor(cx / TILE), math.floor(cz / TILE)
@@ -611,8 +734,11 @@ def main():
                     "data": base64.b64encode(ground.tobytes()).decode()},
         "places": {k: [round(v) for v in to_xz(*p)] for k, p in {
             "Sector 76, Noida": (77.3845, 28.5665), "Connaught Place, Delhi": (77.2195, 28.6327),
-            "Saket, Delhi": (77.2190, 28.5245), "Cyber City, Gurgaon": (77.0885, 28.4950)}.items()},
+            "Saket, Delhi": (77.2190, 28.5245), "Cyber City, Gurgaon": (77.0885, 28.4950)}.items()} | landmarks.VISIT,
         "stations": read_stations(a.cache, rails),
+        "landmarks": [{"key": k, "sector": s, "name": landmarks.NAMES.get(k, ("",))[0], "x": x, "z": z, "height": h, "status": "height is a guess"} for k, s, x, z, _, h, _ in landmarks.PLACES],
+        "signs": landmark_signs(written, market),
+        "features": landmark_features(written, roads),
         "sector76": {
             "towers": towers, "parts": parts, "features": features,
             "outline": np.round(shapely.get_coordinates(shapely.simplify(lawn[0].exterior, 1)), 1).tolist() if lawn else [], "eTower": sector76.E_TOWER,
