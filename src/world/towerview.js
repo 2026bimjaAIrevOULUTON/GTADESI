@@ -1,5 +1,6 @@
 // Draws the walk-in tower described by tower.js. A few merged meshes, with the lift, its doors and the fans animated.
 import * as THREE from 'three';
+import { placeProp } from './props.js';
 import { MeshBuilder } from './meshbuilder.js';
 import { facadeMaterial } from './facade.js';
 import { buildFacade } from './towerdetail.js';
@@ -9,12 +10,13 @@ export function buildTower(tower, tex, uniforms, detail = 2) {
   const group = new THREE.Group(); group.position.set(tower.x, 0, tower.z); group.rotation.y = tower.heading;
   const B = { paint: new MeshBuilder(), tile: new MeshBuilder(), wood: new MeshBuilder(), cloth: new MeshBuilder(), glow: new MeshBuilder() };
   for (const b of tower.boxes) {
-    if (b.mat === 'none') continue;
+    if (b.mat === 'none' || (b.prop && tex.props?.[b.prop])) continue;                             // a prop model takes this box's place
     const mb = b.glow ? B.glow : B[b.mat];
     mb.box(b.x, b.y, b.z, b.sx, b.sy, b.sz, { color: b.color }, { bottom: b.bottom, tile: b.mat === 'tile' ? 0.6 : b.mat === 'wood' ? 1.2 : 3 });
   }
   const add = (mb, mat, cast = true) => { if (mb.empty) return null; const m = new THREE.Mesh(mb.build(), mat); m.castShadow = cast; m.receiveShadow = true; group.add(m); return m; };
   const std = (o) => new THREE.MeshStandardMaterial({ vertexColors: true, ...o });
+  for (const p of tower.props) if (tex.props?.[p.name]) group.add(placeProp(tex.props[p.name], p.x, p.y, p.z, p.ry, p.scale));
   const P = tex.photo || {};                                                                     // photo textures, when the textures folder is there
   add(B.paint, std({ roughness: 0.93, map: P.interior?.map ?? null, normalMap: P.interior?.normalMap ?? null, normalScale: new THREE.Vector2(0.6, 0.6) }));
   add(B.tile, std(P.tile ? { map: P.tile.map, normalMap: P.tile.normalMap, normalScale: new THREE.Vector2(0.8, 0.8), roughnessMap: P.tile.ormMap, roughness: 1, envMapIntensity: 0.8 } : { map: tex.tiles, normalMap: tex.tilesRelief, normalScale: new THREE.Vector2(0.5, 0.5), roughness: 0.3, envMapIntensity: 0.6 }), false);

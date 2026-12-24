@@ -25,13 +25,25 @@ for (const [name, [x, z]] of Object.entries(index.places)) {
   let buildings = 0, roads = 0, points = 0, blocked = 0;
   for (const t of p.tiles.values()) {
     buildings += t.buildings.length; roads += t.roads.length;
-    for (const b of t.buildings) { assert.ok(b.h >= 1 && Number.isFinite(b.y) && b.kind <= KIND.SOCIETY); }
+    for (const b of t.buildings) { assert.ok(b.h >= 1 && Number.isFinite(b.y) && b.kind <= KIND.ARCADE); }
     for (const r of t.roads) if (r.cls <= 8) for (let i = 0; i + 3 < r.pts.length; i += 2) { points++; const mx = (r.pts[i] + r.pts[i + 2]) / 2, mz = (r.pts[i + 1] + r.pts[i + 3]) / 2; if (p.collide(mx, mz, 0.9).length) blocked++; }
   }
   assert.ok(buildings > 200 && roads > 50, `${name} has a city in it`);
   assert.ok(blocked / points < 0.01, `${name}: ${blocked} of ${points} road points are blocked for a car`);
   console.log(`ok ${name}: ${buildings} buildings, ${roads} road pieces, ${blocked}/${points} blocked`);
 }
+
+// Well-known places: every board hangs on a wall, and food carts and the party plaza keep off the roads.
+assert.ok(index.signs.length >= 30, `${index.signs.length} boards`);
+for (const [x, z] of [[-6085, 200], [-440, -720], [-1850, -5050]]) {
+  const p = await load(x, z, 300), near = (q) => p.ready(q.x, q.z) && Math.hypot(q.x - x, q.z - z) < 280;
+  for (const q of index.signs.filter(near)) assert.ok(p.collide(q.x, q.z, 1.2).length, `${q.text} hangs on a wall`);
+  for (const f of index.features.filter(near)) if (["stall", "xmas", "stage"].includes(f.kind)) {
+    assert.equal(p.collide(f.x, f.z, f.w / 2).length, 0, `${f.kind} at ${f.x},${f.z} is clear of buildings`);
+    const n = p.nearestRoad(f.x, f.z, 40, 8); assert.ok(!n || n.distance > n.width / 2 + 0.5, `${f.kind} at ${f.x},${f.z} is off the road`);
+  }
+}
+console.log("ok landmarks");
 
 // Sector 76: the society is there, and a person can walk in through every gate.
 const s = index.sector76;

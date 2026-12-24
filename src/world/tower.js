@@ -21,8 +21,11 @@ export function createTower({ x = 0, z = 0, heading = 0, name = 'E', flatLabel =
   const Y = (k) => BASE + k * FH;
 
   /** A visible box. Solid ones also go in the collision grid. */
+  // Boxes made while `tag` is set stand in for a prop model: the view leaves them out when that model is there. They stay solid either way.
+  let tag = null; const props = [];
+  const prop = (name, px, py, pz, ry = 0, scale = 1) => props.push({ name, x: px, y: py, z: pz, ry, scale });
   const box = (bx, by, bz, sx, sy, sz, color, { mat = 'paint', solid = true, bottom = false, glow = 0 } = {}) => {
-    boxes.push({ x: bx, y: by, z: bz, sx, sy, sz, color, mat, bottom, glow });
+    boxes.push({ x: bx, y: by, z: bz, sx, sy, sz, color, mat, bottom, glow, prop: tag });
     if (solid) grid.add(bx, bz, sx, sz, by + sy, by);
   };
   /**
@@ -117,18 +120,23 @@ export function createTower({ x = 0, z = 0, heading = 0, name = 'E', flatLabel =
     box(6, y - 0.2, HALF_D + 0.75, 5.4, 0.2, 1.5, 0xb9856a, { mat: 'tile', bottom: true });
     box(6, y, b.z1 - 0.03, 5.4, 1.1, 0.06, 0xbfc5c8); box(b.x0 + 0.03, y, HALF_D + 0.75, 0.06, 1.1, 1.5, 0xbfc5c8); box(b.x1 - 0.03, y, HALF_D + 0.75, 0.06, 1.1, 1.5, 0xbfc5c8);
     box(6, y + 1.1, b.z1 - 0.03, 5.5, 0.05, 0.1, STEEL, { solid: false });
-    f(3.75, HALF_D + 0.5, 0.5, 0.5, 0.42, 0xe8e4da); f(3.75, HALF_D + 0.72, 0.5, 0.06, 0.85, 0xe8e4da, { solid: false });   // plastic chair
-    f(8.3, HALF_D + 1.1, 0.4, 0.4, 0.35, 0xa65a3a); f(8.3, HALF_D + 1.1, 0.5, 0.5, 0.55, 0x3f7a35, { up: 0.35, solid: false });  // plant
+    tag = 'plastic-chair'; f(3.75, HALF_D + 0.5, 0.5, 0.5, 0.42, 0xe8e4da); f(3.75, HALF_D + 0.72, 0.5, 0.06, 0.85, 0xe8e4da, { solid: false });   // plastic chair
+    tag = null; prop('plastic-chair', 3.75, y, HALF_D + 0.6, 0.3);
+    tag = 'potted-plant-b'; f(8.3, HALF_D + 1.1, 0.4, 0.4, 0.35, 0xa65a3a); f(8.3, HALF_D + 1.1, 0.5, 0.5, 0.55, 0x3f7a35, { up: 0.35, solid: false });  // plant
     f(7.7, HALF_D + 1.15, 0.3, 0.3, 0.28, 0xa65a3a); f(7.7, HALF_D + 1.15, 0.36, 0.36, 0.4, 0x4f8a3a, { up: 0.28, solid: false });
-    f(8.25, HALF_D + 0.35, 0.8, 0.35, 0.6, 0xdedbd2, { up: 2.0, solid: false });                 // AC outdoor unit
+    tag = null; prop('potted-plant-b', 8.3, y, HALF_D + 1.1); prop('potted-plant-b', 7.7, y, HALF_D + 1.15, 2, 0.6);
+    tag = 'ac-outdoor-unit'; f(8.25, HALF_D + 0.35, 0.8, 0.35, 0.6, 0xdedbd2, { up: 2.0, solid: false });                 // AC outdoor unit
+    tag = null; prop('ac-outdoor-unit', 8.25, y + 1.9, HALF_D + 0.26);
     f(5.2, HALF_D + 1.2, 1.6, 0.03, 0.03, STEEL, { up: 1.75, solid: false }); for (const [dx, c] of [[-0.5, 0xc75b7a], [0, 0x1f4f8a], [0.45, 0xe9e2d0]]) f(5.2 + dx, HALF_D + 1.2, 0.4, 0.02, 0.6, c, { up: 1.15, solid: false }); // washing line
     lights.push({ x: 6, y: y + 2.5, z: 5.2, k: HOME, room: 'living' }, { x: 12, y: y + 2.5, z: 6.8, k: HOME, room: 'bed' });
 
     // Living room.
-    f(3.55, 6.4, 0.9, 2.3, 0.42, 0x4a6272, { mat: 'cloth' }); f(3.2, 6.4, 0.25, 2.3, 0.85, 0x3f5565, { mat: 'cloth' });    // sofa
+    tag = 'sofa-large'; f(3.55, 6.4, 0.9, 2.3, 0.42, 0x4a6272, { mat: 'cloth' }); f(3.2, 6.4, 0.25, 2.3, 0.85, 0x3f5565, { mat: 'cloth' });    // sofa
     f(3.55, 5.15, 0.9, 0.2, 0.6, 0x3f5565, { mat: 'cloth' }); f(3.55, 7.65, 0.9, 0.2, 0.6, 0x3f5565, { mat: 'cloth' });
     f(3.5, 6.0, 0.4, 0.4, 0.14, 0xd9a514, { up: 0.42, solid: false, mat: 'cloth' }); f(3.5, 6.9, 0.4, 0.4, 0.14, 0xb3122b, { up: 0.42, solid: false, mat: 'cloth' });
-    f(5.2, 6.4, 0.6, 1.1, 0.4, DARKWOOD, { mat: 'wood' });                                       // coffee table
+    tag = null; prop('sofa-large', 3.55, y, 6.4, Math.PI / 2, 0.84);
+    tag = 'coffee-table'; f(5.2, 6.4, 0.6, 1.1, 0.4, DARKWOOD, { mat: 'wood' });                                       // coffee table
+    tag = null; prop('coffee-table', 5.2, y, 6.4);
     f(5.6, 6.4, 3.0, 2.2, 0.012, 0x8a3b2e, { solid: false, mat: 'cloth' });                      // rug
     f(8.7, 6.75, 0.42, 1.6, 0.5, DARKWOOD, { mat: 'wood' });                                      // TV unit
     box(8.88, y + 0.95, 6.75, 0.05, 0.78, 1.38, 0x0c0e12, { solid: false }); labels.push({ kind: 'tv', x: 8.85, y: y + 1.34, z: 6.75, nx: -1, nz: 0, w: 1.3, h: 0.7 });
@@ -137,8 +145,10 @@ export function createTower({ x = 0, z = 0, heading = 0, name = 'E', flatLabel =
     f(4.75, 8.72, 0.5, 0.08, 2.3, 0xc8b89a, { solid: false, mat: 'cloth' }); f(7.25, 8.72, 0.5, 0.08, 2.3, 0xc8b89a, { solid: false, mat: 'cloth' });  // curtains
     fans.push({ x: 6, y: y + 2.5, z: 6.2 }, { x: 12, y: y + 2.5, z: 6.9 });
     // Dining and kitchen corner.
-    f(7.6, 2.9, 0.85, 1.4, 0.74, WOOD, { mat: 'wood' });
-    for (const [dx, dz] of [[-0.7, -0.35], [-0.7, 0.35], [0.7, -0.35], [0.7, 0.35]]) f(7.6 + dx, 2.9 + dz, 0.4, 0.4, 0.45, DARKWOOD, { solid: false, mat: 'wood' });
+    tag = 'dining-table'; f(7.6, 2.9, 0.85, 1.4, 0.74, WOOD, { mat: 'wood' });
+    tag = null; prop('dining-table', 7.6, y, 2.9, Math.PI / 2, [0.62, 0.84, 0.62]);
+    tag = 'dining-chair'; for (const [dx, dz] of [[-0.7, -0.35], [-0.7, 0.35], [0.7, -0.35], [0.7, 0.35]]) f(7.6 + dx, 2.9 + dz, 0.4, 0.4, 0.45, DARKWOOD, { solid: false, mat: 'wood' });
+    tag = null; for (const [dx, dz] of [[-0.7, -0.35], [-0.7, 0.35], [0.7, -0.35], [0.7, 0.35]]) prop('dining-chair', 7.6 + dx, y, 2.9 + dz, dx < 0 ? Math.PI / 2 : -Math.PI / 2);
     f(3.35, 2.4, 0.6, 2.6, 0.9, 0xd8d2c6); f(4.2, 1.35, 1.1, 0.6, 0.9, 0xd8d2c6); box(3.35, y + 0.9, 2.4, 0.64, 0.04, 2.64, 0x2a2c2f, { solid: false }); box(4.2, y + 0.9, 1.35, 1.14, 0.04, 0.64, 0x2a2c2f, { solid: false });
     f(3.3, 2.2, 0.5, 0.6, 0.12, 0x1a1a1a, { up: 0.94, solid: false });                           // hob
     f(3.25, 2.4, 0.4, 2.6, 0.7, 0xb07a4a, { up: 1.55, solid: false, mat: 'wood' });              // wall cabinets
@@ -201,7 +211,7 @@ export function createTower({ x = 0, z = 0, heading = 0, name = 'E', flatLabel =
   const inRect = (lx, lz, x0, x1, z0, z1) => lx >= x0 && lx <= x1 && lz >= z0 && lz <= z1;
 
   const tower = {
-    x, z, heading, name, flatLabel, tint, boxes, quads, steps, labels, lights, glass, fans, lift, doors, grid, home,
+    x, z, heading, name, flatLabel, tint, boxes, props, quads, steps, labels, lights, glass, fans, lift, doors, grid, home,
     halfW: HALF_W, halfD: HALF_D, height: BASE + H, toLocal, toWorld, levelY: Y,
     spawn: (() => { const [wx, wz] = toWorld(6, HALF_D + 0.8); return { x: wx, z: wz, y: Y(HOME), h: heading }; })(),
     entrance: (() => { const [wx, wz] = toWorld(0, HALF_D + 3); return { x: wx, z: wz }; })(),

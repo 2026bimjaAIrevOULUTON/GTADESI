@@ -11,6 +11,7 @@ import { WorldView } from '../world/view.js';
 import { createAir } from './fx/air.js';
 import { buildDressing } from './world/dressing.js';
 import { loadPhotos, photoMaps, photoGround } from './world/photo.js';
+import { loadProps } from './world/props.js';
 import { Sky } from './world/sky.js';
 import { buildTower } from './world/towerview.js';
 import { Player } from './entities/player.js';
@@ -61,6 +62,7 @@ async function boot() {
   // The real map: drawn by the map's own light renderer, a tile at a time.
   // Photo textures, from Medium quality up and only when the textures folder sits beside the game.
   const photos = Q.detail > 0 ? await loadPhotos(['plaster-painted', 'plaster-interior', 'tile-vitrified', 'wood-teak', 'asphalt-plain', 'pavers-interlock', 'dirt', 'grass-patchy', 'concrete-floor']) : {};
+  tex.props = Q.detail > 0 ? await loadProps(['sofa-large', 'coffee-table', 'dining-table', 'dining-chair', 'cushion', 'potted-plant-b', 'plastic-chair', 'ac-outdoor-unit', 'dustbin', 'trash-bag', 'cardboard-box']) : {};
   const pm = (name, unit) => (photos[name] ? photoMaps(photos[name], unit) : null);
   tex.photo = { plaster: pm('plaster-painted', 3), interior: pm('plaster-interior', 3), tile: pm('tile-vitrified', 0.6), wood: pm('wood-teak', 1.2) };
   const view = new WorldView(THREE, world.map, scene, { near: Q.near });

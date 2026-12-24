@@ -51,6 +51,24 @@ Sounds, music, names, signs, interface, vehicles, buildings and most textures in
 | grass-patchy | Ground037 | ambientCG (Lennart Demes) | ambientCG | https://ambientcg.com/a/Ground037 | CC0 1.0 |
 | dirt | Dirt | Charlotte Baglioni | Poly Haven | https://polyhaven.com/a/dirt | CC0 1.0 |
 
+## Prop models
+
+`props/` holds furniture, plant and street models packed by `tools/pack-props.mjs`. All are CC0 1.0 (public domain), reduced in size but otherwise unchanged. The game runs without the folder, on plain shapes.
+
+| Model | Asset | Author | Source | Page | Licence |
+|---|---|---|---|---|---|
+| potted-plant-b | Potted Plant 02 | Rico Cilliers | Poly Haven | https://polyhaven.com/a/potted_plant_02 | CC0 1.0 |
+| dustbin | Metal Trash Can | GurJas Studios | Poly Haven | https://polyhaven.com/a/metal_trash_can | CC0 1.0 |
+| plastic-chair | Plastic Monobloc Chair 01 | Kuutti Siitonen | Poly Haven | https://polyhaven.com/a/plastic_monobloc_chair_01 | CC0 1.0 |
+| ac-outdoor-unit | Exterior Aircon Unit | Monsta3D | Poly Haven | https://polyhaven.com/a/exterior_aircon_unit | CC0 1.0 |
+| trash-bag | Trashbag | Benny Weimer | Poly Haven | https://polyhaven.com/a/trashbag | CC0 1.0 |
+| cardboard-box | Cardboard Box 01 | Rahul Chaudhary | Poly Haven | https://polyhaven.com/a/cardboard_box_01 | CC0 1.0 |
+| sofa-large | Sofa 03 | Fran Calvente | Poly Haven | https://polyhaven.com/a/sofa_03 | CC0 1.0 |
+| coffee-table | Modern Coffee Table 01 | Amin | Poly Haven | https://polyhaven.com/a/modern_coffee_table_01 | CC0 1.0 |
+| dining-table | Dining Table | Aron Łyczek | Poly Haven | https://polyhaven.com/a/dining_table | CC0 1.0 |
+| dining-chair | Painted Wooden Chair 01 | Kuutti Siitonen | Poly Haven | https://polyhaven.com/a/painted_wooden_chair_01 | CC0 1.0 |
+| cushion | Throw Pillows 01 | Serhii Khromov | Poly Haven | https://polyhaven.com/a/throw_pillows_01 | CC0 1.0 |
+
 ## Characters
 
 `characters/sonakshi.js` is a character model made for this game by the project's character work and packed by `tools/pack-character.mjs` (see `characters/README.md`). The sources and licences of its body, hair and clothes are recorded with that work.

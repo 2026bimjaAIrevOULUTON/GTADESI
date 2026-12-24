@@ -3,6 +3,7 @@ import math
 
 RELEASE = "2026-12-16.0"                # Overture release
 BBOX = (76.95, 28.38, 77.50, 28.76)     # west, south, east, north: Delhi, Noida, Gurgaon
+PLACES_BBOX = (77.30, 28.49, 77.44, 28.645)   # Noida
 ORIGIN = (77.3845, 28.5665)             # lon, lat of game 0,0: Sector 76, Noida
 TILE = 500                              # metres
 REGION = 4                              # tiles per side in one data file (2 km)
