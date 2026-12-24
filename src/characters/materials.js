@@ -18,10 +18,10 @@ void RE_Direct_Skin( const in IncidentLight directLight, const in vec3 geometryP
   vec3 irr = dotNL * directLight.color;
   // two specular lobes: broad skin sheen plus a tighter oily one
   PhysicalMaterial oil = material;
-  oil.roughness = max( material.roughness * 0.75, 0.2 );
+  oil.roughness = max( material.roughness * 0.6, 0.2 );
   vec3 s1 = BRDF_GGX( directLight.direction, geometryViewDir, geometryNormal, material );
   vec3 s2 = BRDF_GGX( directLight.direction, geometryViewDir, geometryNormal, oil );
-  reflectedLight.directSpecular += irr * mix( s1, s2, 0.2 );
+  reflectedLight.directSpecular += irr * mix( s1, s2, 0.3 );
   reflectedLight.directDiffuse += soft * directLight.color * BRDF_Lambert( material.diffuseColor );
 }
 `;
@@ -29,7 +29,7 @@ void RE_Direct_Skin( const in IncidentLight directLight, const in vec3 geometryP
 export function skinMaterial(src, { scatter = 0.34, tint = [1.0, 0.5, 0.36] } = {}) {
   const m = new THREE.MeshPhysicalMaterial({
     name: src.name, map: src.map, normalMap: src.normalMap, roughnessMap: src.roughnessMap, aoMap: src.aoMap,
-    roughness: 1, metalness: 0, ior: 1.4, specularIntensity: 0.6,
+    roughness: 1, metalness: 0, ior: 1.4, specularIntensity: 0.75,
     sheen: 0.18, sheenRoughness: 0.45, sheenColor: new THREE.Color(1.0, 0.72, 0.6),
   });
   m.normalScale.set(0.75, 0.75);
