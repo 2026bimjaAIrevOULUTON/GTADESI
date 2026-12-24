@@ -85,7 +85,7 @@ export class Sky {
     this.hemi.color.copy(u.uZenith.value).lerp(cA.set(0xffffff), 0.35); this.hemi.groundColor.copy(u.uHorizon.value).multiplyScalar(0.5).lerp(cB.set(0x6a4a2a), night * 0.5);
     this.hemi.intensity = sample(h, 5);
     this.scene.fog.color.copy(u.uHorizon.value).lerp(u.uZenith.value, 0.25).lerp(cA.set(0x1a1620), night * 0.4);
-    this.scene.fog.density = lerp(0.0042, 0.0058, night);
+    this.scene.fog.density = lerp(0.0021, 0.003, night);
     this.dome.position.copy(focus);
 
     if (Math.abs(hour - this.envAt) > 0.12 && time - (this.envTime || -9) > 1.5) {

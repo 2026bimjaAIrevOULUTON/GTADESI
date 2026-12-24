@@ -1,12 +1,12 @@
 # Raat Shift (working title)
 
-An original open-world city game that runs in a web browser. This is the first playable prototype: one generic Indian city district you can walk and drive around, offline, with a keyboard and mouse or a PlayStation controller.
+An original open-world city game that runs in a web browser. This is the playable prototype: the real layout of Sector 76, Noida, with the rest of NCR loading in around it as you travel, to walk and drive around offline with a keyboard or a PlayStation controller.
 
 The name, story, characters and look are placeholders. They all live in `src/theme.js`, ready to be replaced.
 
 ## Play
 
-1. Download this repository as a ZIP and unzip it.
+1. Download this repository as a ZIP and unzip it. Keep `index.html` and the `world`, `textures` and `characters` folders together: the map lives in `world/data`, photo textures in `textures`, and character models in `characters`.
 2. Double-click `index.html`.
 
 That is all. There is nothing to install and no internet connection is needed. Use a current version of Chrome or Edge for the best controller support. Firefox and Safari also work.
@@ -35,18 +35,20 @@ Pair the DualSense or DualShock 4 with your computer the usual way (Bluetooth or
 ## What is in the prototype
 
 - You start at home: on the balcony of a 7th floor flat in Tower E, with a furnished flat behind you, a corridor, a working lift, a full staircase and a ground floor lobby. The tower stands in a gated society with a garden and parking.
-- A 5 by 5 block district: housing towers, an office quarter, market streets with shopfronts, a park, a fuel station, a construction site and an elevated metro line with a train.
+- The real map of Sector 76: the Silicon City society with its blocks, walls, numbered gates, gardens and inner roads, the markets beside and opposite it, the main roads and the metro line. Delhi, Noida and Gurgaon load in 500 m pieces as you move. Building shapes, roads and gates are real; heights, facades and trees are estimated. Shop names are invented.
 - Walking, running and jumping in third person.
 - Five vehicles to drive: hatchback, sedan, SUV, auto and city bus, with handbrake slides, collisions and controller vibration.
-- Traffic that keeps left, obeys signals, queues and honks, plus people on the pavements.
+- Traffic that keeps left on the real roads, gives way at junctions, queues and honks, plus people walking the road edges and footpaths, and parked cars to take.
 - A full day and night cycle with shadows, lit windows and signs, street lamps, headlights, haze and three picture looks.
 - A delivery run to give you something to do: follow the beam, pick up the parcel, deliver it, get paid.
 - Sound made in the browser: engine, tyres, horns, footsteps, city hum and two radio stations of original generated music.
 - Settings and progress saved in the browser.
 
-The district is still a generic stand-in. The real Sector 76 layout is being prepared separately and will replace it.
+The walk-in tower is block 10 on the plan, at its west end by Gate 3: its exact spot is in `src/world/site.js`. The open map has no gate numbers, so those are inferred and not yet confirmed: they are in `tools/world/sector76.py`.
 
-Not in yet: accounts, online and local co-op, story missions, interiors, and the real NCR map. Those come next.
+Not in yet: accounts, online and local co-op, story missions, shop interiors, traffic signals. Those come next.
+
+Map data © OpenStreetMap contributors, Overture Maps Foundation (ODbL 1.0). See `world/ATTRIBUTION.md`.
 
 ## For developers
 
@@ -54,7 +56,7 @@ Not in yet: accounts, online and local co-op, story missions, interiors, and the
 npm install
 npm run build        # bundles src/ into the single index.html
 npm run dev          # http://localhost:5173, rebuilds on reload
-npm test             # unit tests for the city plan and collisions
+npm test             # unit tests for the map, roads, tower and collisions
 npm run test:browser # plays the built game in headless Chromium
 ```
 
@@ -63,10 +65,12 @@ npm run test:browser # plays the built game in headless Chromium
 | Path | What it is |
 |---|---|
 | `src/theme.js` | Title, names, signs, colours, cast. Restyle the game here. |
-| `src/world/layout.js` | The city as plain data: blocks, buildings, lanes, signals, obstacles. No graphics code. |
-| `src/world/index.js` | The single object gameplay talks to (`groundAt`, `collide`, `raycast`, `streetName`). A generated or streamed world can replace it. |
+| `world/` | The NCR map: tile data, the streaming loader and its light renderer. See `world/README.md`. |
+| `src/world/site.js` | Where the home tower stands on the map, and the invented shop boards. |
+| `src/world/roads.js` | Lane graph over the map's roads, for traffic and walkers. No graphics code. |
+| `src/world/index.js` | The single object gameplay talks to (`groundAt`, `collide`, `raycast`, `placeName`): the real map plus the walk-in tower. |
 | `src/world/tower.js`, `towerview.js` | The walk-in tower: floors, stairs, lift, flat and furniture as plain boxes, then the code that draws them. Position and heading are parameters, so it can be placed on a real footprint. |
-| `src/world/city.js`, `textures.js`, `sky.js` | Graphics for the city. Geometry is kept very light and merged; detail comes from textures painted at start-up. |
+| `src/world/boards.js`, `textures.js`, `sky.js` | Shop boards, the tower's textures and the sky. Geometry is kept very light and merged; detail comes from textures painted at start-up. |
 | `src/entities/` | Vehicle physics and models, the player, traffic and pedestrians. |
 | `src/core/` | Input (keyboard, mouse, controller), sound, collisions, final picture effects. |
 | `src/ui/hud.js` | On-screen display and menus. |
