@@ -5,7 +5,7 @@ import { TALKS, CAST, FLOWERS, VIBE, BARKS } from './laalbahi.story.js';
 import { SPOTS, CLUB } from './places.js';
 import { Talk } from './talk.js';
 import { Guard, SIGHT } from './guard.js';
-import { createCast } from '../entities/cast.js';
+import { createCast, eyeLevel, hold } from '../entities/cast.js';
 import { buildPlace } from '../world/places.js';
 import { TalkPanel, StealthHud } from '../ui/talk.js';
 import { clamp } from '../core/math.js';
@@ -15,7 +15,7 @@ const DARK = 14, DARK_AGAIN = 20;
 const fresh = () => ({ stage: 'meet', gate: false, tailor: false, flower: null, given: false, tries: 0, catches: 0, ending: null });
 
 export class LaalBahi {
-  /** g: { scene, world, places, tex, theme, player, hud, audio, input, state, save() } */
+  /** g: { scene, world, places, tex, theme, player, hud, audio, input, state, packs, sky(), save() } */
   constructor(g, saved) {
     this.g = g; this.on = saved?.on ?? true; this.s = { ...fresh(), ...(saved?.s || {}) };
     if (this.s.stage === 'inside' || this.s.stage === 'escape') this.s.stage = 'club';       // a break-in starts over from the door
@@ -26,7 +26,7 @@ export class LaalBahi {
     const P = g.places; this.views = {};
     for (const [k, p] of Object.entries(P)) { this.views[k] = buildPlace(p, g.tex); g.scene.add(this.views[k].group); }
     this.people = {};
-    const put = (id, x, z, h, place = null, dy = 0) => { const c = createCast(id), y = (place ? place.y : g.world.groundAt(x, z)) + dy; c.root.position.set(x, y, z); c.root.rotation.y = h; g.scene.add(c.root); return { id, c, x, y, z, h, place }; };
+    const put = (id, x, z, h, place = null, dy = 0) => { const c = createCast(id, g.packs), y = (place ? place.y : g.world.groundAt(x, z)) + dy; c.root.position.set(x, y, z); c.root.rotation.y = h; g.scene.add(c.root); return { id, c, x, y, z, h, place }; };
     const at = (id, place, lx, lz, turn, floor = null, dy = 0) => { const [x, z] = place.toWorld(lx, lz); return put(id, x, z, place.heading + turn, floor, dy); };
     for (const id of ['ravi', 'shambhu', 'moth']) this.people[id] = put(id, SPOTS[id].x, SPOTS[id].z, SPOTS[id].h);
     this.people.masterji = at('masterji', P.tailor, 0, -0.55, 0);
@@ -41,7 +41,7 @@ export class LaalBahi {
     this.crowd.push(at(11, P.club, 0, -7.95, 0, P.club, 0.5));
     this.guards = [new Guard(CLUB.hall), new Guard(CLUB.office), new Guard(CLUB.lovely, { kind: 'lovely', speed: 1.1 })];
     this.guards.forEach((q, i) => {
-      q.body = createCast(q.kind); g.scene.add(q.body.root);
+      q.body = createCast(q.kind, g.packs); g.scene.add(q.body.root);
       const geo = new THREE.CircleGeometry(1, 28, Math.PI / 2 - SIGHT.half, SIGHT.half * 2).rotateX(-Math.PI / 2).rotateY(Math.PI);
       q.cone = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: 0xffd34d, transparent: true, opacity: 0.16, depthWrite: false, side: THREE.DoubleSide, toneMapped: false })); q.cone.renderOrder = 3 + i; g.scene.add(q.cone);
     });
@@ -55,7 +55,7 @@ export class LaalBahi {
     this.book = new THREE.Group(); const red = new THREE.MeshStandardMaterial({ color: 0xb3122b, emissive: 0x7a0a18, emissiveIntensity: 0.7, roughness: 0.6 });
     this.book.add(new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.05, 0.42), red)); const pages = new THREE.Mesh(new THREE.BoxGeometry(0.285, 0.036, 0.43), new THREE.MeshStandardMaterial({ color: 0xf0e6cc })); pages.position.x = 0.012; this.book.add(pages);
     this.book.position.set(9.6, 0.81, -7); this.views.club.group.add(this.book);
-    this.inHand = this.book.clone(); this.inHand.position.set(0.02, -0.36, 0.05); this.inHand.rotation.set(1.3, 0, 0.2); g.player.person.armL.el.add(this.inHand);
+    this.inHand = this.book.clone(); this.inHand.rotation.set(1.3, 0, 0.2); hold(g.player.person, 'L', this.inHand, 0.02, -0.36, 0.05);
 
     this.bunches = Object.fromEntries(Object.entries(FLOWERS).map(([k, f]) => [k, bouquet(f.color, k)]));
     this.vase = bouquet(FLOWERS.genda.color, 'genda'); this.vase.scale.setScalar(1.3); this.vase.position.set(0.9, 1.05, -1.8); this.views.inn.group.add(this.vase);
@@ -82,8 +82,8 @@ export class LaalBahi {
 
   /** Shows whatever the current stage says should be on show. */
   dress() {
-    const { s } = this, hand = this.g.player.person.armR.el;
-    for (const [k, b] of Object.entries(this.bunches)) { b.removeFromParent(); if (s.flower === k) { b.position.set(0, -0.3, 0.03); b.rotation.set(1.15, 0, 0); hand.add(b); } }
+    const { s } = this;
+    for (const [k, b] of Object.entries(this.bunches)) { b.removeFromParent(); if (s.flower === k) { b.rotation.set(1.15, 0, 0); hold(this.g.player.person, 'R', b, 0, -0.3, 0.03); } }
     this.vase.visible = s.given; const has = s.stage === 'escape' || s.stage === 'deliver';
     this.book.visible = !has && s.stage !== 'done'; this.inHand.visible = has;
     this.people.moth.c.root.visible = s.stage === 'deliver';
@@ -247,7 +247,7 @@ export class LaalBahi {
   }
   /** A head-and-shoulders shot of whoever is speaking, from beside the other person. */
   frameShot(who) {
-    const p = this.g.player, other = who || null, tall = 1.5 * (who ? who.c.look.height : 1);
+    const p = this.g.player, other = who || null, tall = eyeLevel(who ? who.c : p.person) - 0.06;
     const S = who || { x: p.x, y: p.y, z: p.z }, h = who ? Math.atan2(p.x - who.x, p.z - who.z) : p.h, far = other ? 1.32 : 1.6, side = 0.42;
     const c = Math.cos(h), n = Math.sin(h);
     this.shot = { x: S.x + n * far + c * side, y: S.y + tall + 0.06, z: S.z + c * far - n * side, tx: S.x - c * 0.05, ty: S.y + tall - 0.12, tz: S.z + n * 0.05, fov: 40 };

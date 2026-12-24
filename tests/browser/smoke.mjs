@@ -48,6 +48,27 @@ const r = await p.evaluate(() => {
   g.setHour(22); g.step(2); g.render(); out.night = g.sky.night;
   return out;
 });
+// A packed rigged model takes the place of the built-in player figure, and plays its clips.
+const { writeFileSync, rmSync, mkdirSync } = await import('node:fs');
+const { pack, writeList } = await import('../../tools/pack-character.mjs'); const { sampleRig } = await import('../fixtures/sample-rig.mjs');
+const dir = join(dirname(fileURLToPath(import.meta.url)), '../../characters'), sample = join(dir, 'test-sample.js');
+mkdirSync(dir, { recursive: true }); writeFileSync(sample, pack(sampleRig(), 'test-sample', 1.7)); writeList(dir);
+let rig;
+try {
+  await p.goto(page + '&player=test-sample');
+  await p.waitForFunction(() => window.__game, null, { timeout: 120000 });
+  rig = await p.evaluate(() => {
+    const g = window.__game, pl = g.player, per = pl.person; g.play(); g.step(10);
+    const out = { rigged: !!per.pack, clips: Object.keys(per.actions || {}), idle: per.now, skinned: 0 };
+    per.root.traverse((o) => { if (o.isSkinnedMesh) out.skinned++; });
+    const box = new g.THREE.Box3().setFromObject(per.root); out.tall = box.max.y - box.min.y;
+    g.look(g.tower.heading + Math.PI, 0.2); let steps = 0;
+    for (let i = 0; i < 120; i++) { g.step(1, 1 / 60, { moveY: 1, moveX: 0 }); if (pl.stepSound) steps++; }
+    out.walking = per.now; out.steps = steps; out.home = !!g.home; g.render();
+    return out;
+  });
+} finally { rmSync(sample); writeList(dir); }
+console.log(JSON.stringify(rig));
 await browser.close();
 console.log(JSON.stringify(r, null, 1));
 assert.deepEqual(errors, []);
@@ -62,4 +83,6 @@ assert.ok(r.traffic.cars > 10 && r.traffic.moving > 3 && r.traffic.broken === 0,
 assert.ok(r.night > 0.9 && r.hud.length > 0);
 assert.ok(r.tiles >= 9, 'the real map is loaded');
 assert.match(r.credit, /OpenStreetMap contributors/);
+assert.ok(rig.rigged && rig.skinned === 1 && rig.idle === 'idle' && rig.walking === 'walk', 'the packed model replaces the built-in figure');
+assert.ok(Math.abs(rig.tall - 1.7) < 0.05 && rig.steps >= 2 && rig.home, 'it is scaled to its height and reports footsteps');
 console.log('browser smoke test passed');

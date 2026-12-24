@@ -1,8 +1,8 @@
 // The story's speaking cast: a Person with a face that blinks, talks and reacts, plus costumes and gestures.
-// These are clothed stand-ins. The modelled characters replace them here: createCast(id) must return an object with
-// root (feet at the origin, facing +z), animate(dt, speed, state), and the optional mood, pose, talking and look fields.
+// These are clothed stand-ins. When characters/<id>.js exists (see characters/README.md), createCast uses that model instead.
 import * as THREE from 'three';
 import { Person } from './person.js';
+import { RiggedPerson } from './rig.js';
 import { damp, lerp, clamp, wrapAngle } from '../core/math.js';
 
 const std = (color, roughness = 0.7, o = {}) => new THREE.MeshStandardMaterial({ color, roughness, ...o });
@@ -173,8 +173,24 @@ const LOOKS = {
   lovely: { skin: 0xb9805a, top: 0x7a2ba0, legs: 0xf2efe9, shoes: 0xf2efe9, hair: 0x14100e, moustache: 0x14100e, height: 0.98 },
   moth: { skin: 0xa56b46, hair: 0xe6d9a8, top: 0x2a5a4a, legs: 0x1d2430, shoes: 0xe8e2d4, height: 1 },
 };
-/** One of the named cast, or a dancer from a number. */
-export function createCast(id) {
+/** A modelled cast member. It answers to the same names as a stand-in; mood and pose wait for clips that show them. */
+class RiggedCast extends RiggedPerson {
+  constructor(pack, look) { super(pack, look); this.mood = 'neutral'; this.pose = 'rest'; this.talking = false; }
+  lookAt() {}
+}
+/** Eye level in metres, for framing a face. */
+export const eyeLevel = (c) => (c.pack ? c.pack.height * 0.93 : 1.56) * c.look.height;
+/** Puts something in a person's hand. side: 'L' or 'R'. x,y,z are for the stand-in's forearm; a model holds it at its hand bone. */
+export function hold(person, side, thing, x, y, z) {
+  if (person[`arm${side}`]) { thing.position.set(x, y, z); person[`arm${side}`].el.add(thing); return; }
+  let bone = null; const want = side === 'L' ? /hand[._-]?l(eft)?$|left[._-]?hand$|lefthand$|^l[._-]?hand$/i : /hand[._-]?r(ight)?$|right[._-]?hand$|righthand$|^r[._-]?hand$/i;
+  person.root.traverse((o) => { if (!bone && o.isBone && want.test(o.name)) bone = o; });
+  thing.position.set(0, 0, 0); if (bone) { person.root.updateMatrixWorld(true); const s = bone.getWorldScale(new THREE.Vector3()).x || 1; thing.scale.setScalar(1 / s); bone.add(thing); } else { thing.position.set(side === 'L' ? 0.25 : -0.25, 0.95, 0.15); person.root.add(thing); }
+}
+export const CAST_IDS = Object.keys(LOOKS);
+/** One of the named cast, or a dancer from a number. packs: loaded models by id. */
+export function createCast(id, packs = {}) {
+  if (packs[id]) return new RiggedCast(packs[id], {});
   if (typeof id === 'string') return new CastMember(LOOKS[id]);
   const tops = [0x1f4f8a, 0xc75b7a, 0xe9e2d0, 0x2a8a8a, 0xd9480f, 0x5b3a7a, 0xd9a514, 0x9c2f22], skins = [0x8d5a3b, 0xa56b46, 0xb9805a, 0x7a4a30], c = new CastMember({ skin: skins[id % 4], top: tops[id % 8], legs: [0x1d2430, 0x3b3f46, 0x2a2118][id % 3], shoes: 0xd8d2c6, style: id % 2 ? 'waves' : null, height: 0.92 + (id % 5) * 0.025 });
   c.dance = 1 + id * 1.37; return c;

@@ -1,12 +1,13 @@
 import * as THREE from 'three';
 import { CastMember } from './cast.js';
+import { makePerson } from './rig.js';
 import { damp, lerpAngle, clamp } from '../core/math.js';
 
 const R = 0.32;
 
 export class Player {
-  constructor(theme, world) {
-    this.world = world; this.person = new CastMember(theme.player); this.group = this.person.root;
+  constructor(theme, world, pack = null) {
+    this.world = world; this.person = pack ? makePerson(pack, theme.player) : new CastMember(theme.player); this.group = this.person.root;
     this.x = 0; this.z = 0; this.y = 0; this.vy = 0; this.h = 0; this.speed = 0; this.vx = 0; this.vz = 0; this.grounded = true; this.vehicle = null; this.stepSound = false;
   }
   place(x, z, h, y) { this.x = x; this.z = z; this.h = h; this.y = y ?? this.world.groundAt(x, z); this.vy = 0; this.speed = 0; this.grounded = true; this.sync(); }
@@ -41,7 +42,7 @@ export class Player {
   enter(v) {
     this.vehicle = v; v.driver = this; v.asleep = false;
     v.shell.add(this.group); const [sx, sy, sz] = v.T.seat;
-    this.group.position.set(sx, sy - 0.56, sz); this.group.rotation.set(0, 0, 0); this.group.scale.setScalar(this.person.look.height * 0.94);
+    this.group.position.set(sx, sy - (this.person.sitHeight ?? 0.56), sz); this.group.rotation.set(0, 0, 0); this.group.scale.setScalar(this.person.look.height * 0.94);
   }
   exit(scene) {
     const v = this.vehicle; if (!v) return false;
