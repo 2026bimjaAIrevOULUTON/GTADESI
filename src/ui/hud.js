@@ -130,7 +130,7 @@ export class Menu {
       ${title ? `<div class="native">${t.titleNative}</div><h1>${t.title}</h1><p class="tag">${t.tagline}</p>` : `<h2>${{ pause: 'Paused', settings: 'Settings', controls: 'Controls' }[this.page]}</h2>`}
       ${this.page === 'controls' ? controls : ''}
       <div class="items">${items.map(([label, value], i) => `<button data-i="${i}" class="${i === this.index ? 'sel' : ''}"><span>${label}</span>${value ? `<em>‹ ${value} ›</em>` : ''}</button>`).join('')}</div>
-      <p class="credit">${t.credit ? `Map data ${t.credit}` : ''}</p>
+      <p class="credit">${this.page === 'pause' && t.perf ? `${t.perf}. ` : ''}${t.credit ? `Map data ${t.credit}` : ''}</p>
       <p class="padline">${this.padName ? `Controller connected: ${this.padName}` : 'To use a controller, pair it with this computer, then press any button on it.'}</p></div>`;
   }
   setPadName(name) { this.padName = name; if (this.open) this.paint(); }

@@ -110,7 +110,7 @@ async function boot() {
   };
   const persist = () => store.save({ settings, cash: state.cash, hour: state.hour, runs: state.runs, x: player.vehicle ? player.vehicle.x : player.x, z: player.vehicle ? player.vehicle.z : player.z });
   const resume = () => { state.paused = false; state.started = true; menu.hide(); audio.start(); audio.suspend(false); input.lockPointer(); document.body.classList.add('playing'); };
-  const pause = () => { if (!state.started) return; state.paused = true; menu.show('pause'); audio.suspend(true); input.unlockPointer(); document.body.classList.remove('playing'); persist(); };
+  const pause = () => { if (!state.started) return; THEME.perf = `${Math.round(state.fps)} frames a second on ${QUALITY[settings.quality].name}`; state.paused = true; menu.show('pause'); audio.suspend(true); input.unlockPointer(); document.body.classList.remove('playing'); persist(); };
   const menu = new Menu(THEME, settings, {
     play: () => { resume(); hud.toast('You are home. Take the lift or the stairs down, then follow the orange beam.'); },
     resume, settings: applySettings, tick: () => audio.tick(), rumble: () => input.rumble(0.6, 0.6, 180),
