@@ -242,6 +242,10 @@ class Builder:
         ibm[:, 3, :3] = -pos  # column-major layout
         skin_ = {"joints": ids, "inverseBindMatrices": g.acc(ibm.reshape(-1, 16)), "skeleton": ids[0]}
         g.j["skins"] = [skin_]
+        mocap = os.environ.get("CHAR_MOCAP")
+        if mocap and Path(mocap).is_dir():
+            import motion
+            self.clips = motion.add_clips(g, ids, names, parents, pos, self.spec.get("clips", motion.DEFAULT), mocap)
         mn = list(B.morphs)
         stats = {}
         for p in self.prims:
