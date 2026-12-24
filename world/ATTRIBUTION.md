@@ -8,3 +8,5 @@ The world files in `world/data/` are a derived database made from:
 `world/data/` stays under ODbL 1.0, separately from the game code. Anyone who ships the game must keep the credit "© OpenStreetMap contributors, Overture Maps Foundation" visible in it.
 
 No ArcGIS, Google or other map imagery is included. All textures are drawn in code by `world/textures.js`.
+
+Shop points (used only to count shops per building, never their names): Overture Maps Places, CDLA-Permissive-2.0.

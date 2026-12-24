@@ -6,14 +6,14 @@ addresses and listings, not surveyed. Correct these by hand when better facts ar
 # Floors, north-west block to south-east. The map gives 17 for one block only. Resale adverts say
 # mostly 18 to 22, with a few at 10 and 14, but not which tower is which: the order here is a guess.
 FLOORS = [20, 22, 18, 21, 19, 22, 14, 20, 18, 22, 21, 10, 19, 20, 22, 18]
-MAPPED_FLOORS = [(-273, -255, 17)]
+MAPPED_FLOORS = [(-273, -255, 17), (-186, -48, 17)]     # the second is E tower: 16 or 17 in street pictures
 TOWER_LENGTH = 40               # the map draws rows of joined towers as one block; cut them about this long
 SOCIETY_POINT = (-280, -230)    # inside the Silicon City boundary
 
 # number, x, z, status of the number (the positions are all mapped)
 GATES = [
-    (1, -454, -118, "inferred"), (2, -318, -20, "inferred"), (3, -183, -27, "inferred"),
-    (4, -116, -155, "inferred"), (5, -125, -303, "inferred"),
+    (1, -454, -118, "likely: visitor-added map labels agree"), (2, -318, -20, "likely: visitor-added map labels agree"), (3, -183, -27, "supported by the address of E tower"),
+    (4, -116, -155, "likely: visitor-added map labels agree"), (5, -125, -303, "likely: visitor-added map labels agree"),
 ]
 # Low-rise shopping blocks the map has only as plain footprints: x, z, floors
 MARKETS = [("Street 76 market", -165, -188, 3), ("Street 76 market", -140, -219, 3)]
@@ -42,4 +42,4 @@ SHOPS = [
     ("gym", "Street 76 market", -145, -205), ("ice cream", "Street 76 market", -132, -199),
     ("temple", "Silicon City", -281, -82), ("plant nursery", "beside Silicon City", 1, -50),
 ]
-E_TOWER = {"x": -149, "z": -89, "status": "confirmed by a resident: block 10 on the plan"}
+E_TOWER = {"x": -149, "z": -89, "status": "confirmed by a resident: block 10 on the plan"}   # centre of the block; the tower is its south-west end
