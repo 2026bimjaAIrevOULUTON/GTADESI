@@ -1,0 +1,41 @@
+# NCR world
+
+Noida, Delhi and Gurgaon in 500 m tiles: real footprints, roads, water and parks, with very light geometry and the detail in textures. Works offline from a ZIP.
+
+**Look around:** open `world/explore.html` by double-click.
+
+## Use it in the game
+
+```js
+import { World } from "../world/loader.js";      // data, collision, roads. No engine code
+import { WorldView } from "../world/view.js";    // draws it with your THREE
+
+const world = new World({ base: "world/data/", radius: 1000 });
+const view = new WorldView(THREE, world, scene);
+await world.init();
+// every frame
+world.update(player.x, player.z);
+view.update(player.x, player.z);
+```
+
+Metres, x east, y up, z south, heading h = forward (sin h, 0, cos h). 0,0 is Sector 76, Noida.
+`world` has `groundAt`, `collide`, `raycast`, `nearestRoad`, `streetName`, `ready`. `view.setNight(0..1)` lights the windows.
+`world.index` has `places`, `stations`, and `sector76` (gates, tower outlines, shop points).
+
+## What is real and what is estimated
+
+- Real, from the map: positions and shapes of buildings, roads, water, parks, gates, metro line and stations.
+- Estimated: most building heights and types (under 1% of buildings have one mapped), all facades, trees and most street lamps. Society walls follow the mapped boundary.
+- Simplified: flyovers lie flat on the ground, tunnels and underground metro are left out.
+- Sector 76: gate numbers and the E tower position are not in the map. See `tools/world/sector76.py`, which is the file to correct.
+
+The rules for floor height (3.2 m), road widths, land layers and lamp spacing follow BIMja's city builder; the code here is new.
+
+## Rebuild
+
+```
+pip install -r tools/world/requirements.txt
+python tools/world/fetch.py --cache .world-cache     # about 250 MB, no key needed
+python tools/world/build.py --cache .world-cache --out world/data
+cd world && npm ci && npm run build && npm test
+```
