@@ -86,7 +86,7 @@ export const SEASONS_A = [
         line: ['Mei', 'Sab sochenge main tumhari galti hoon. Achha cover hai.'],
       },
       {
-        id: 's2c4', title: 'Washing Machine', day: 93, time: '14:00', place: 'home-flat', where: 'Home, then a mall in Sector 18',
+        id: 's2c4', title: 'Washing Machine', day: 93, time: '14:00', place: 'home-flat', where: 'Home, then Jhoomar Mall, Sector 75',
         story: 'The first shopping day. Sound gear she has wanted for years, a car on a down payment, a fridge that talks. It is joyful and it should be. Then a pillowcase of notes comes out of the washing machine, clean in the literal sense.',
         play: ['Spend it: every purchase changes the flat for good', 'Dry four lakh rupees with a hairdryer before the neighbours visit', 'Explain it, or invent a rich client'],
         coop: { arush: 'Hides the notes against a timer.', sukriti: 'Finds them, one at a time, and chooses which ones to mention.', secret: { who: 'sukriti', text: 'She keeps one numbered bundle. It will matter in court.' } },
