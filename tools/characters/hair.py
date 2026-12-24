@@ -50,10 +50,16 @@ def scalp_mask(B, h):
         az = azimuth(H.P, f["c"])
         d = H.P[..., 1] - line(az)
         rag = 0.0045 * (0.6 * np.sin(az * 63) + 0.4 * np.sin(az * 141 + 1))
-        m = smoothstep(-0.004, h.get("soft", 0.018), d + rag).astype(np.float32)
-        ear = np.abs(H.P[..., 0]) > np.abs(B.v[:, 0][(B.v[:, 1] > f["eye"][1])]).max() - 0.012
-        m[ear] = 0
-        return m * h.get("rootPaint", 1.0)
+        # where the line runs steeply down the temple, measure across it and not straight up, or the edge is a hard cut
+        slope = (line(np.abs(az) + 0.02) - line(np.abs(az) - 0.02)) / (0.04 * 0.085)
+        d = d / np.sqrt(1 + np.minimum(slope * slope, 30.0))
+        soft = h.get("soft", 0.018) * (1 + h.get("templeSoft", 0.0) * smoothstep(0.5, 2.0, np.abs(slope)))
+        m = smoothstep(-0.004, soft, d + rag).astype(np.float32)
+        # no paint on the ear itself; the cut is soft and stops above the ear, or it leaves a bare wedge at the temple
+        xm = np.abs(B.v[:, 0][(B.v[:, 1] > f["eye"][1])]).max()
+        ear = smoothstep(xm - 0.016, xm - 0.008, np.abs(H.P[..., 0])) * (1 - smoothstep(f["eye"][1] + 0.02, f["eye"][1] + 0.045, H.P[..., 1]))
+        m = (m * (1 - ear)).astype(np.float32)
+        return m * h.get("rootPaint", 1.0) * (1 - h.get("templeFade", 0.0) * smoothstep(0.5, 2.0, np.abs(slope)) * (1 - smoothstep(0.0, 0.03, d)))
     return paint
 
 

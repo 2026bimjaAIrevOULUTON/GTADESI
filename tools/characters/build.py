@@ -86,8 +86,10 @@ class Builder:
         self.H = H
         import hair
         hm = hair.scalp_mask(B, s["hair"]) if s.get("hair") else None
+        # painted roots sit in full light while the cards above shade themselves, so the paint is darker than the root colour
+        scalp_col = tuple(np.array(s.get("hair", {}).get("root", (26, 18, 16))) * s.get("hair", {}).get("scalpDark", 0.6))
         c, n, r = skin.paint_head(H, sk["tone"], sk["lip"], liner=sk.get("liner", 0.3), brow=sk.get("brow", 1), bindi=sk.get("bindi"),
-                                  stubble=hair.beard_mask(B, s["beard"]) if s.get("beard") else None, hair_mask=hm, hair_col=s.get("hair", {}).get("root", (26, 18, 16)), pores=sk.get("pores", 1))
+                                  stubble=hair.beard_mask(B, s["beard"]) if s.get("beard") else None, hair_mask=hm, hair_col=scalp_col, pores=sk.get("pores", 1))
         self.debug = c
         if os.environ.get("CHAR_DEBUG"):
             cv2.imwrite(os.environ["CHAR_DEBUG"], cv2.resize(cv2.rotate(c[..., ::-1], cv2.ROTATE_180 if c.shape[1] > c.shape[0] else cv2.ROTATE_90_COUNTERCLOCKWISE), None, fx=0.5, fy=0.5))
@@ -104,7 +106,7 @@ class Builder:
         mhead = self.mat("skin_head", c, n, r, ao=skin.dilate((a * 255).astype(np.uint8), H.mask))
         if cap:
             os.environ["CHAR_TEX"] = cap
-        c, n, r = skin.paint_body(tex, sk.get("bodyTone", sk["tone"]), nails=sk.get("nails"), body=B, size=sk.get("bodySize", 2048))
+        c, n, r = skin.paint_body(tex, sk.get("bodyTone", sk["tone"]), nails=sk.get("nails"), body=B, size=sk.get("bodySize", 2048), scalp=hm, scalp_col=scalp_col)
         mbody = self.mat("skin_body", c, n, r)
         allf = np.nonzero(b.faces("body"))[0]
         tris = R.quads_to_tris(b.f[allf])

@@ -347,7 +347,7 @@ def paint_head(H, tone, lip, liner=0.75, brow=1.0, bindi=None, seed=3, stubble=N
     return col, nm, dilate(np.clip(rough * 255, 0, 255).astype(np.uint8), m)
 
 
-def paint_body(mhskin, tone, size=2048, nails=None, body=None, seed=9, hair=0):
+def paint_body(mhskin, tone, size=2048, nails=None, body=None, seed=9, hair=0, scalp=None, scalp_col=(26, 18, 16)):
     b = mh.base()
     q = np.nonzero(b.faces("body"))[0]
     f, fu = b.f[q], b.fuv[q]
@@ -372,6 +372,12 @@ def paint_body(mhskin, tone, size=2048, nails=None, body=None, seed=9, hair=0):
         img = img * (1 - k[..., None]) + c * k[..., None]
         rough = rough * (1 - k) + nails.get("rough", 0.18) * k
         height = height * (1 - k) + k * 1.2
+    if scalp is not None:  # the head past the face texture gets the same painted roots, or pale skin shows through the hair there
+        from types import SimpleNamespace
+        st = np.clip(0.5 + 0.5 * noise(size, size, 2.2, seed + 11), 0, 1)
+        k = np.clip(scalp(SimpleNamespace(P=P)) * m * 1.5 - st * 0.5, 0, 1) * 0.96
+        img = img * (1 - k[..., None]) + np.array(scalp_col, np.float32) * k[..., None]
+        rough = rough * (1 - k) + 0.95 * k
     return dilate(np.clip(img, 0, 255).astype(np.uint8), m), dilate(normal_from_height(height.astype(np.float32), 0.9), m), dilate(np.clip(rough * 255, 0, 255).astype(np.uint8), m)
 
 
