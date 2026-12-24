@@ -1,5 +1,8 @@
 // Dated nights that stand outside the seasons. They open on their date by the player's own clock, and any day from the menu.
 // They can be played at any point in the story, or again, so they move no meters and set no story flags: they leave a keepsake in the flat.
+// The Christmas night is built in src/missions/christmas.js (PR 5). The parcels' spoken Hinglish lines live there, in PARCELS;
+// `shake` and `listen` below are the writer's notes for them. As built: Shambhu ji stands by the flower stall for the night,
+// and the parcel choice is saved but nothing reads it yet. The co-op secret is not built.
 // `talks` uses the same shape as src/missions/laalbahi.story.js: { who, text, mood?, pose?, to?, act?, choices? }.
 export const EVENTS = [
   {
@@ -33,7 +36,7 @@ export const EVENTS = [
         { id: 'moth', text: 'Give it back to Moth', then: 'He puts it inside his jacket and leaves before the cake. His paper crown stays on the chair.' },
       ],
     },
-    cut: 'Home, one in the morning. The Santa beard hangs on the bedroom door handle. The door closes, and the beard swings.',
+    cut: 'Home, one in the morning. The Santa beard hangs on the second bedroom's door handle. The door closes, and the beard swings.',
     keepsakes: [
       { id: 'doorstop', text: 'A brass doorstop shaped like an elephant, from Sukriti. Her tag says: "Ab har darwaza khula rahega."' },
       { id: 'tape', text: 'A cassette marked "Ek minute, 25 December". Play it in the flat to hear the quietest minute in Noida.' },
