@@ -59,6 +59,7 @@ async function boot() {
   // Photo textures, from Medium quality up and only when the textures folder sits beside the game.
   const photos = Q.detail > 0 ? await loadPhotos(['plaster-painted', 'plaster-interior', 'tile-vitrified', 'wood-teak', 'asphalt-plain', 'pavers-interlock', 'dirt', 'grass-patchy', 'concrete-floor']) : {};
   tex.props = Q.detail > 0 ? await loadProps(['sofa-large', 'coffee-table', 'dining-table', 'dining-chair', 'cushion', 'potted-plant-b', 'plastic-chair', 'ac-outdoor-unit', 'dustbin', 'trash-bag', 'cardboard-box']) : {};
+  const faceFill = new THREE.PointLight(0xffe6cc, 0, 7, 1.6), fillSide = new THREE.Vector3(); scene.add(faceFill);
   const skyLight = Q.detail > 0 ? await loadSkyLight(renderer) : null;      // photographed skies light the scene from Medium quality up
   const pm = (name, unit) => (photos[name] ? photoMaps(photos[name], unit) : null);
   tex.photo = { plaster: pm('plaster-painted', 3), interior: pm('plaster-interior', 3), tile: pm('tile-vitrified', 0.6), wood: pm('wood-teak', 1.2) };
@@ -299,7 +300,11 @@ async function boot() {
       player.person.animate(dt, 0, 'ground');
     }
     sky.update(state.hour, state.time, state.started ? player : camera.position);
-    skyLight?.apply(scene, state.hour, state.started && world.indoors(player.x, player.z, player.y));
+    const inRoom = state.started && world.indoors(player.x, player.z, player.y);
+    skyLight?.apply(scene, state.hour, inRoom);
+    // Indoors, a soft warm light rides beside the camera so faces are lit from the front, not only from the ceiling.
+    faceFill.intensity += ((inRoom ? 2.2 : 0) - faceFill.intensity) * Math.min(1, dt * 4);
+    if (faceFill.intensity > 0.01) { faceFill.position.copy(camera.position).add(fillSide.set(0.9, 0.15, 0).applyQuaternion(camera.quaternion)); }
     const focus = state.started ? player : world.tower;
     world.stream(focus.x, focus.z); view.update(focus.x, focus.z); view.setNight(sky.night); boards.update(sky.night);
     if (home) { const near = Math.abs(player.y - home.root.position.y) < 6 && (player.x - home.root.position.x) ** 2 + (player.z - home.root.position.z) ** 2 < 40 * 40; home.root.visible = near; if (near) home.animate(dt, 0, 'ground'); }   // drawn only from her own floor
