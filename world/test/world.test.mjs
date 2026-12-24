@@ -20,11 +20,7 @@ const { index } = w;
 assert.equal(index.regions.length, readdirSync(base).length - 1, "every region file is listed");
 assert.match(index.attribution, /OpenStreetMap/);
 
-// The two story estates are checked further down. An old village 400 m from the villa has houses mapped on its
-// lanes (34 of 1952 road points, 1.7%), so the 1% bar below is for the city places only.
-const story = new Set(index.estates.map((e) => e.name));
 for (const [name, [x, z]] of Object.entries(index.places)) {
-  if (story.has(name)) continue;
   const p = await load(x, z);
   let buildings = 0, roads = 0, points = 0, blocked = 0;
   for (const t of p.tiles.values()) {
@@ -54,7 +50,7 @@ for (const e of index.estates) {
   assert.equal(p.collide(e.gate[0], e.gate[1], 1.2).length, 0, `${e.name} gate is open`);
   const n = p.nearestRoad(e.gate[0], e.gate[1], 30, 8); assert.ok(n && n.distance < 2.5, `${e.name} driveway reaches the gate`);
 }
-assert.ok(index.estates.length === 2 && Math.hypot(index.estates[0].x - index.estates[1].x, index.estates[0].z - index.estates[1].z) > 1000, "two estates, over a kilometre apart");
+assert.ok(index.estates.length === 5 && Math.hypot(index.estates[0].x - index.estates[1].x, index.estates[0].z - index.estates[1].z) > 1000, "five story places; farmhouse and villa over a kilometre apart");
 for (const b of s0.clear) for (const q of [...index.signs, ...index.features]) assert.ok(!(q.x > b[0] && q.x < b[2] && q.z > b[1] && q.z < b[3]), `${q.text || q.kind} keeps off the mission pavement`);
 console.log("ok landmarks");
 

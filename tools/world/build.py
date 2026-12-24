@@ -445,7 +445,8 @@ def landmark_features(shape, roads):
 
 def build_estates(roads):
     """Invented farmhouse and villa plots. Adds a driveway to roads; returns buildings, walls, ground and index notes."""
-    out = {"buildings": [], "walls": [], "ground": [], "features": [], "index": []}
+    out = {"buildings": [], "walls": [], "ground": [], "features": [], "index": [], "signs": []}
+    look = {"house": HOUSE, "shed": SHED, "bar": LUXE, "tower": LUXE, "hotel": CIVIC}
     tree = STRtree([r[0] for r in roads]) if roads else None
     for key, e in landmarks.ESTATES.items():
         c = shapely.Point(e["x"], e["z"])
@@ -460,12 +461,15 @@ def build_estates(roads):
         at = lambda a, b: np.array([c.x, c.y]) + u * a + f * b
         rect = lambda w, d, a, b: shapely.Polygon([at(a - w / 2, b - d / 2), at(a + w / 2, b - d / 2), at(a + w / 2, b + d / 2), at(a - w / 2, b + d / 2)])
         W, D = e["plot"]
-        house = next(q for q in e["parts"] if q[0] == "house")
+        house = e["parts"][0]
         door = house[4] + house[2] / 2 + 5
         roads.append((shapely.LineString([(p.x, p.y), tuple(at(0, door))]), 8, 4.0, 3.0, 0, ""))
         for what, w, d, a, b, h in e["parts"]:
-            out["buildings"].append((rect(w, d, a, b), SHED if what == "shed" else HOUSE, h))
-        for (a0, b0), (a1, b1) in (((-W / 2, D / 2), (-4, D / 2)), ((4, D / 2), (W / 2, D / 2)), ((W / 2, D / 2), (W / 2, -D / 2)), ((W / 2, -D / 2), (-W / 2, -D / 2)), ((-W / 2, -D / 2), (-W / 2, D / 2))):
+            out["buildings"].append((rect(w, d, a, b), look[what], h))
+        for text, sub, style, sw, sh, sy in e.get("signs", []):
+            q = at(house[3], house[4] + house[2] / 2 + 0.3)
+            out["signs"].append({"x": round(q[0], 1), "z": round(q[1], 1), "y": sy, "w": sw, "h": sh, "heading": round(math.atan2(f[0], f[1]), 3), "text": text, "sub": sub, "style": style})
+        for (a0, b0), (a1, b1) in () if e.get("wall") is False else (((-W / 2, D / 2), (-4, D / 2)), ((4, D / 2), (W / 2, D / 2)), ((W / 2, D / 2), (W / 2, -D / 2)), ((W / 2, -D / 2), (-W / 2, -D / 2)), ((-W / 2, -D / 2), (-W / 2, D / 2))):
             out["walls"].append((at(a0, b0), at(a1, b1), 0.3, 2.6, WALL))
         for k, w, d, a, b in e["ground"]:
             out["ground"].append((rect(w, d, a, b), k))
@@ -604,14 +608,27 @@ def main():
     fill = shapely.area(g) / np.maximum(shapely.area(box), 1)
     simple = shapely.simplify(shapely.polygons(shapely.get_exterior_ring(g)), 0.9)
     area = shapely.area(g)
-    nbox = 0
+    # Turning a footprint into a box or a simpler outline can push it back over a lane that
+    # cut_for_roads had cleared. Find the buildings where that could happen and trim those again.
+    lanes = shapely.buffer(np.array([r[0] for r in roads if r[1] <= 8], dtype=object), 1.25, quad_segs=2)
+    bi, li = STRtree(lanes).query(box, predicate="intersects")
+    risky = defaultdict(list)
+    for b, l in zip(bi, li):
+        risky[b].append(l)
+    nbox = fixed = dropped = 0
     for i in range(len(g)):
-        if (fill[i] > .8 or area[i] < 90) and i not in places:
+        zone = shapely.union_all(lanes[risky[i]]) if i in risky else None
+        as_box = (fill[i] > .8 or area[i] < 90) and i not in places
+        if as_box:
             c = shapely.get_coordinates(box[i])
+            k = math.sqrt(min(1, max(fill[i], .6)))      # keep the real floor area
+            mid = (c[0] + c[2]) / 2
+            if zone is not None and shapely.intersects(shapely.Polygon(mid + (c[:4] - mid) * k), zone):
+                as_box = False
+        if as_box:
             e, f = c[1] - c[0], c[2] - c[1]
             w, d = math.hypot(*e), math.hypot(*f)
-            k = math.sqrt(min(1, max(fill[i], .6)))      # keep the real floor area
-            cx, cz = (c[0] + c[2]) / 2
+            cx, cz = mid
             ang = math.atan2(e[1], e[0]) % math.pi
             if ang >= math.pi / 2:
                 ang, w, d = ang - math.pi / 2, d, w
@@ -625,6 +642,13 @@ def main():
             tol = 1.5
             while shapely.get_num_coordinates(p) > 24 and tol < 20:
                 p = shapely.simplify(simple[i], tol); tol *= 1.6
+            if zone is not None and shapely.intersects(p, zone):
+                bits = [q for q in shapely.get_parts(shapely.difference(p, zone)) if q.geom_type == "Polygon"]
+                p = max(bits, key=lambda q: q.area, default=shapely.Polygon())
+                if p.area < 12:
+                    dropped += 1
+                    continue
+                p, fixed = shapely.Polygon(p.exterior), fixed + 1
             if p.is_empty or p.geom_type != "Polygon":
                 continue
             p = shapely.orient_polygons(p)
@@ -650,6 +674,7 @@ def main():
         tx, tz = math.floor(c[0] / TILE), math.floor(c[1] / TILE)
         if inside(tx, tz):
             tiles[tx, tz]["rects"].append((c[0] - tx * TILE, c[1] - tz * TILE, w, th, k, h, what))
+    print(f"trimmed {fixed} more buildings off lanes and dropped {dropped}")
     print(f"{len(g)} buildings, {nbox} as boxes, {int(known.sum())} with a mapped height")
 
     # Roads. Names go in a table per data file.
@@ -778,7 +803,7 @@ def main():
             "Saket, Delhi": (77.2190, 28.5245), "Cyber City, Gurgaon": (77.0885, 28.4950)}.items()} | landmarks.VISIT | {e["name"]: e["gate"] for e in estates["index"]},
         "stations": read_stations(a.cache, rails),
         "landmarks": [{"key": k, "sector": s, "name": landmarks.NAMES.get(k, ("",))[0], "x": x, "z": z, "height": h, "status": "height is a guess"} for k, s, x, z, _, h, _ in landmarks.PLACES],
-        "signs": landmark_signs(written, market),
+        "signs": landmark_signs(written, market) + estates["signs"],
         "features": landmark_features(written, roads) + estates["features"],
         "estates": estates["index"],
         "sector76": {
