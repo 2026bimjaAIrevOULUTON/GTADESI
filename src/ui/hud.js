@@ -1,5 +1,4 @@
 // On-screen display and menus, built from plain DOM so it is easy to restyle.
-import { EDGE, N, PITCH, ROAD, BLOCK, roadAt, blockCentre, METRO } from '../world/layout.js';
 
 const $ = (sel) => document.querySelector(sel);
 const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
@@ -18,38 +17,60 @@ export class Hud {
       <div class="drive"><div class="kmh"><b>0</b><span>km/h</span></div><div class="bar"><i></i></div><div class="car"></div><div class="radio"></div></div>`;
     this.q = (s) => root.querySelector(s);
     this.mapCtx = this.q('.map canvas').getContext('2d');
-    this.base = this.drawBase(world.layout);
+    this.world = world; this.base = null; this.stale = true;
+    world.map.onTile(() => { this.stale = true; });
     this.last = {};
   }
   set(sel, text) { if (this.last[sel] !== text) { this.last[sel] = text; this.q(sel).textContent = text; } }
 
-  drawBase(L) {
-    const S = 2, size = (EDGE + 6) * 2 * S, c = document.createElement('canvas'); c.width = c.height = size;
-    const g = c.getContext('2d'), P = (v) => (v + EDGE + 6) * S;
-    g.fillStyle = '#1b2026'; g.fillRect(0, 0, size, size);
-    g.fillStyle = '#39424c'; for (let i = 0; i <= N; i++) { g.fillRect(P(roadAt(i) - ROAD), 0, ROAD * 2 * S, size); g.fillRect(0, P(roadAt(i) - ROAD), size, ROAD * 2 * S); }
-    const tint = { S: '#27402c', T: '#2b3138', O: '#28323d', M: '#33302b', P: '#234a2f', F: '#2c2c30', C: '#3a3327' };
-    for (const b of L.blocks) { g.fillStyle = tint[b.type]; g.fillRect(P(b.cx - BLOCK), P(b.cz - BLOCK), BLOCK * 2 * S, BLOCK * 2 * S); }
-    for (const b of L.buildings) { g.fillStyle = b.style === 'glass' ? '#55687a' : b.style === 'resi' ? '#6a6f76' : '#7a6f60'; g.fillRect(P(b.x - b.w / 2), P(b.z - b.d / 2), b.w * S, b.d * S); }
-    for (const b of L.footprints) { g.fillStyle = '#c9a56a'; g.fillRect(P(b.x - b.w / 2), P(b.z - b.d / 2), b.w * S, b.d * S); }
-    g.strokeStyle = '#19a39a'; g.lineWidth = 3; g.setLineDash([10, 6]); g.beginPath(); g.moveTo(0, P(roadAt(METRO))); g.lineTo(size, P(roadAt(METRO))); g.stroke();
-    return { c, S, P };
+  /** Paints the map round x,z from the loaded tiles. Redrawn only when the player has moved on or new tiles arrive. */
+  drawBase(x, z) {
+    const S = 1.5, half = 230, size = half * 2 * S, base = this.base || { c: document.createElement('canvas') };
+    const c = base.c; c.width = c.height = size;
+    const g = c.getContext('2d'), X = (v) => (v - x + half) * S, Z = (v) => (v - z + half) * S, W = this.world;
+    g.fillStyle = '#20262b'; g.fillRect(0, 0, size, size);
+    const tiles = [...W.map.tiles.values()].filter((t) => t.x < x + half && t.x + t.size > x - half && t.z < z + half && t.z + t.size > z - half);
+    const land = ['#27402c', '#2a3a2c', '#24402a', '#3a3a28', '#1f3c52', '#2c3036', '#4a4334', '#2f4a36', '#2b4630'];
+    for (const t of tiles) for (const a of t.areas) {
+      g.fillStyle = land[a.kind] || '#2a3a2c'; g.beginPath();
+      for (let i = 0; i < a.tris.length; i += 6) { g.moveTo(X(a.tris[i]), Z(a.tris[i + 1])); g.lineTo(X(a.tris[i + 2]), Z(a.tris[i + 3])); g.lineTo(X(a.tris[i + 4]), Z(a.tris[i + 5])); g.closePath(); }
+      g.fill();
+    }
+    g.lineCap = 'round'; g.lineJoin = 'round';
+    for (const pass of [0, 1]) for (const t of tiles) for (const r of t.roads) {
+      const metro = r.cls >= 20, path = r.cls === 11; if ((pass === 1) !== metro) continue;
+      g.strokeStyle = metro ? '#19a39a' : path ? '#343b42' : r.cls <= 4 ? '#56616d' : '#434c56'; g.lineWidth = metro ? 3 : Math.max(1.5, r.width * S); g.setLineDash(metro ? [10, 6] : []);
+      g.beginPath(); for (let i = 0; i < r.pts.length; i += 2) g[i ? 'lineTo' : 'moveTo'](X(r.pts[i]), Z(r.pts[i + 1])); g.stroke();
+    }
+    g.setLineDash([]);
+    for (const t of tiles) for (const b of t.buildings) {
+      g.fillStyle = b.kind === 8 ? '#59544a' : b.shop || b.kind === 3 ? '#8a7350' : b.kind === 1 || b.kind === 9 ? '#6f757c' : b.kind === 2 ? '#55687a' : '#665f56';
+      g.beginPath(); for (let i = 0; i < b.pts.length; i += 2) g[i ? 'lineTo' : 'moveTo'](X(b.pts[i]), Z(b.pts[i + 1])); g.closePath(); g.fill();
+    }
+    const T = W.tower, hw = T.halfW, hd = T.halfD; g.fillStyle = '#e0b56c'; g.beginPath();
+    [[-hw, -hd], [hw, -hd], [hw, hd], [-hw, hd]].forEach(([lx, lz], i) => { const [wx, wz] = T.toWorld(lx, lz); g[i ? 'lineTo' : 'moveTo'](X(wx), Z(wz)); }); g.closePath(); g.fill();
+    g.font = '700 17px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    for (const q of W.info.gates) { g.fillStyle = '#f2c14e'; g.beginPath(); g.arc(X(q.x), Z(q.z), 9, 0, 7); g.fill(); g.fillStyle = '#14181c'; g.fillText(String(q.number), X(q.x), Z(q.z) + 1); }
+    this.stale = false;
+    return (this.base = { c, S, x, z, P: (v, o) => (v - o + half) * S });
   }
   drawMap(player, blips) {
-    const g = this.mapCtx, W = 336, { c, S, P } = this.base, zoom = 0.62;
+    let B = this.base;
+    if (!B || Math.hypot(player.x - B.x, player.z - B.z) > 70 || (this.stale && (this.wait = (this.wait || 0) + 1) > 20)) { B = this.drawBase(player.x, player.z); this.wait = 0; }
+    const g = this.mapCtx, W = 336, { c, S } = B, zoom = 0.9, px = B.P(player.x, B.x), pz = B.P(player.z, B.z);
     g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = '#12161a'; g.fillRect(0, 0, W, W);
-    g.translate(W / 2, W / 2); g.scale(zoom, zoom); g.translate(-P(player.x), -P(player.z)); g.drawImage(c, 0, 0);
+    g.translate(W / 2, W / 2); g.scale(zoom, zoom); g.translate(-px, -pz); g.drawImage(c, 0, 0);
     for (const b of blips) {
-      let x = P(b.x), z = P(b.z); const dx = x - P(player.x), dz = z - P(player.z), lim = (W / 2 - 14) / zoom, m = Math.max(Math.abs(dx), Math.abs(dz));
-      if (m > lim) { x = P(player.x) + (dx / m) * lim; z = P(player.z) + (dz / m) * lim; }
+      let x = B.P(b.x, B.x), z = B.P(b.z, B.z); const dx = x - px, dz = z - pz, lim = (W / 2 - 14) / zoom, m = Math.max(Math.abs(dx), Math.abs(dz));
+      if (m > lim) { x = px + (dx / m) * lim; z = pz + (dz / m) * lim; }
       g.fillStyle = b.color; g.strokeStyle = '#0b0d10'; g.lineWidth = 3; g.beginPath(); g.arc(x, z, 9, 0, 7); g.fill(); g.stroke();
     }
-    g.translate(P(player.x), P(player.z)); g.rotate(-player.h + Math.PI);
+    g.translate(px, pz); g.rotate(-player.h + Math.PI);
     g.fillStyle = '#fff'; g.strokeStyle = '#0b0d10'; g.lineWidth = 3; g.beginPath(); g.moveTo(0, -15); g.lineTo(10, 11); g.lineTo(0, 5); g.lineTo(-10, 11); g.closePath(); g.fill(); g.stroke();
   }
 
   update(s) {
-    this.set('.district', this.theme.district); this.set('.street', s.street);
+    this.set('.district', s.district); this.set('.street', s.street);
     const hh = Math.floor(s.hour), mm = Math.floor((s.hour % 1) * 60);
     this.set('.clock', `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`);
     this.set('.cash', `${this.theme.currency}${s.cash.toLocaleString('en-IN')}`);
@@ -78,7 +99,7 @@ export class Menu {
   items() {
     const s = this.s, onoff = (v) => (v ? 'On' : 'Off');
     if (this.page === 'settings') return [
-      ['Graphics', ['Low', 'Medium', 'High'][s.quality], (d) => { s.quality = (s.quality + d + 3) % 3; this.on.settings('quality'); }],
+      ['Graphics', ['Low', 'Medium', 'High', 'Ultra'][s.quality] || 'High', (d) => { s.quality = (s.quality + d + 4) % 4; this.on.settings('quality'); }],
       ['Sound volume', Math.round(s.volume * 100) + '%', (d) => { s.volume = Math.max(0, Math.min(1, +(s.volume + d * 0.1).toFixed(1))); this.on.settings(); }],
       ['Controller vibration', onoff(s.vibration), () => { s.vibration = !s.vibration; this.on.settings(); if (s.vibration) this.on.rumble(); }],
       ['Camera speed', s.sensitivity.toFixed(1) + '×', (d) => { s.sensitivity = Math.max(0.4, Math.min(2, +(s.sensitivity + d * 0.2).toFixed(1))); this.on.settings(); }],
@@ -109,6 +130,7 @@ export class Menu {
       ${title ? `<div class="native">${t.titleNative}</div><h1>${t.title}</h1><p class="tag">${t.tagline}</p>` : `<h2>${{ pause: 'Paused', settings: 'Settings', controls: 'Controls' }[this.page]}</h2>`}
       ${this.page === 'controls' ? controls : ''}
       <div class="items">${items.map(([label, value], i) => `<button data-i="${i}" class="${i === this.index ? 'sel' : ''}"><span>${label}</span>${value ? `<em>‹ ${value} ›</em>` : ''}</button>`).join('')}</div>
+      <p class="credit">${this.page === 'pause' && t.perf ? `${t.perf}. ` : ''}${t.credit ? `Map data ${t.credit}` : ''}</p>
       <p class="padline">${this.padName ? `Controller connected: ${this.padName}` : 'To use a controller, pair it with this computer, then press any button on it.'}</p></div>`;
   }
   setPadName(name) { this.padName = name; if (this.open) this.paint(); }
