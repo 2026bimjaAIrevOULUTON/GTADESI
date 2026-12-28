@@ -30,10 +30,11 @@ const r = await p.evaluate(() => {
   const [lx, lz] = g.tower.toWorld(-2.8, -2.2); pl.place(lx, lz, 0, g.tower.levelY(7));
   g.step(2); g.step(1, 1 / 60, {}, { use: true }); g.step(900); out.liftY = pl.y;
   // Then out to the car parked in front of the tower.
-  const car = g.world.spawn.car; pl.place(car.x + 2, car.z, 0, 0.16); g.step(5);
+  const car = g.world.spawn.car; pl.place(car.x, car.z - 2.2, 0); g.step(5);
   g.step(1, 1 / 60, {}, { use: true }); out.inCar = !!pl.vehicle;
   g.step(60, 1 / 60, { throttle: 0, brake: 1, steer: 0 }); g.step(60, 1 / 60, { throttle: 0, brake: 0, steer: 0, handbrake: true });
-  const [gx, gz] = [g.world.layout.gates[0].x, g.world.layout.gates[0].z]; pl.vehicle.place(gx, gz + 9.3, Math.PI / 2); g.step(2);
+  const road = g.world.map.nearestRoad(-250, -5, 80, 4); pl.vehicle.place(road.laneX, road.laneZ, road.heading); g.step(2);
+  out.mainRoad = document.querySelector('#hud .street').textContent;
   g.step(240, 1 / 60, { throttle: 1, brake: 0, steer: 0 }); out.kmh = pl.vehicle.speed * 3.6;
   const h0 = pl.vehicle.h; g.step(30, 1 / 60, { throttle: 0.3, steer: 1 }); out.turnedRight = pl.vehicle.h < h0;
   g.step(600, 1 / 60, { throttle: 0, brake: 0, steer: 0, handbrake: true }); out.stopped = pl.vehicle.speed;
@@ -41,11 +42,33 @@ const r = await p.evaluate(() => {
   g.step(3600);
   const ai = g.traffic.vehicles.filter((v) => v.ai);
   out.traffic = { cars: ai.length, moving: ai.filter((v) => v.speed > 1).length, broken: g.traffic.vehicles.filter((v) => !isFinite(v.x + v.z + v.h)).length };
-  out.peds = g.traffic.peds.length;
+  out.peds = g.traffic.peds.length; out.tiles = g.world.map.tiles.size;
+  out.credit = (g.menu.show('pause'), document.querySelector('#menu .credit').textContent); g.menu.hide();
   out.hud = document.querySelector('#hud .street').textContent;
   g.setHour(22); g.step(2); g.render(); out.night = g.sky.night;
   return out;
 });
+// A packed rigged model takes the place of the built-in player figure, and plays its clips.
+const { writeFileSync, rmSync, mkdirSync } = await import('node:fs');
+const { pack, writeList } = await import('../../tools/pack-character.mjs'); const { sampleRig } = await import('../fixtures/sample-rig.mjs');
+const dir = join(dirname(fileURLToPath(import.meta.url)), '../../characters'), sample = join(dir, 'test-sample.js');
+mkdirSync(dir, { recursive: true }); writeFileSync(sample, pack(sampleRig(), 'test-sample', 1.7)); writeList(dir);
+let rig;
+try {
+  await p.goto(page + '&player=test-sample');
+  await p.waitForFunction(() => window.__game, null, { timeout: 120000 });
+  rig = await p.evaluate(() => {
+    const g = window.__game, pl = g.player, per = pl.person; g.play(); g.step(10);
+    const out = { rigged: !!per.pack, clips: Object.keys(per.actions || {}), idle: per.now, skinned: 0 };
+    per.root.traverse((o) => { if (o.isSkinnedMesh) out.skinned++; });
+    const box = new g.THREE.Box3().setFromObject(per.root); out.tall = box.max.y - box.min.y;
+    g.look(g.tower.heading + Math.PI, 0.2); let steps = 0;
+    for (let i = 0; i < 120; i++) { g.step(1, 1 / 60, { moveY: 1, moveX: 0 }); if (pl.stepSound) steps++; }
+    out.walking = per.now; out.steps = steps; out.home = !!g.home; g.render();
+    return out;
+  });
+} finally { rmSync(sample); writeList(dir); }
+console.log(JSON.stringify(rig));
 await browser.close();
 console.log(JSON.stringify(r, null, 1));
 assert.deepEqual(errors, []);
@@ -58,4 +81,8 @@ assert.ok(r.turnedRight, 'steering right turns right');
 assert.ok(r.stopped < 1 && r.gotOut, 'car stops and player gets out');
 assert.ok(r.traffic.cars > 10 && r.traffic.moving > 3 && r.traffic.broken === 0, 'traffic keeps flowing');
 assert.ok(r.night > 0.9 && r.hud.length > 0);
+assert.ok(r.tiles >= 9, 'the real map is loaded');
+assert.match(r.credit, /OpenStreetMap contributors/);
+assert.ok(rig.rigged && rig.skinned === 1 && rig.idle === 'idle' && rig.walking === 'walk', 'the packed model replaces the built-in figure');
+assert.ok(Math.abs(rig.tall - 1.7) < 0.05 && rig.steps >= 2 && rig.home, 'it is scaled to its height and reports footsteps');
 console.log('browser smoke test passed');

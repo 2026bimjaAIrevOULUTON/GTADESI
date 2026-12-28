@@ -5,7 +5,7 @@ const SCALE = [0, 1, 4, 5, 7, 8, 11]; // a raga-Bhairav-like scale for the radio
 const mtof = (m) => 440 * 2 ** ((m - 69) / 12);
 
 export class Audio {
-  constructor() { this.ctx = null; this.volume = 0.8; this.radioOn = false; this.station = 0; }
+  constructor() { this.ctx = null; this.volume = 0.8; this.radioOn = false; this.station = 0; this.quiet = false; }
 
   start() {
     if (this.ctx) { this.ctx.resume(); return; }
@@ -64,6 +64,11 @@ export class Audio {
   crash(force) { const g = clamp(force / 14, 0.08, 0.8); this.blip({ freq: 140, dur: 0.3, gain: g, q: 0.5 }); this.blip({ freq: 90, dur: 0.22, gain: g, type: 'sine', slide: 0.4 }); this.blip({ freq: 2400, dur: 0.12, gain: g * 0.35, q: 2 }); }
   door() { this.blip({ freq: 180, dur: 0.1, gain: 0.3, q: 1.5 }); this.blip({ freq: 70, dur: 0.12, gain: 0.3, type: 'sine', slide: 0.6 }); }
   chime(up = true) { const n = up ? [72, 76, 79] : [67, 64]; n.forEach((m, i) => setTimeout(() => this.blip({ freq: mtof(m), dur: 0.35, gain: 0.14, type: 'triangle' }), i * 90)); }
+  /** One syllable of a talking voice: each speaker has their own pitch. */
+  voice(pitch) { this.blip({ freq: pitch * (0.92 + Math.random() * 0.2), dur: 0.055, gain: 0.05, type: 'triangle', slide: 0.86 }); }
+  sneeze() { this.blip({ freq: 520, dur: 0.18, gain: 0.12, type: 'triangle', slide: 1.7 }); setTimeout(() => { this.blip({ freq: 2600, dur: 0.32, gain: 0.5, q: 0.6 }); this.blip({ freq: 640, dur: 0.25, gain: 0.2, type: 'sawtooth', slide: 0.4 }); }, 190); }
+  /** Foam settling: the only sound left when everything else is off. */
+  fizz() { this.blip({ freq: 5200 + Math.random() * 2600, dur: 0.09, gain: 0.012 + Math.random() * 0.014, q: 3 }); }
   tick() { this.blip({ freq: 1500, dur: 0.03, gain: 0.07, type: 'square' }); }
 
   toggleRadio() { this.radioOn = !this.radioOn; if (this.radioOn) this.station = (this.station + 1) % 2; this.blip({ freq: 3000, dur: 0.08, gain: 0.05, q: 4 }); return this.radioOn; }
@@ -80,18 +85,21 @@ export class Audio {
     set(this.skid.g.gain, s.driving ? clamp(s.slip, 0, 1) * 0.16 : 0); set(this.skid.f.frequency, 800 + s.speed * 12);
     set(this.wind.g.gain, s.driving ? clamp(s.speed / 40, 0, 1) * 0.1 : 0);
     set(this.hornG.gain, s.horn ? 0.1 : 0, 0.012);
-    set(this.city.g.gain, 0.03 + 0.025 * (1 - s.night));
-    set(this.radioG.gain, this.radioOn && s.driving ? 0.5 : 0, 0.2);
+    set(this.city.g.gain, this.quiet ? 0.002 : 0.03 + 0.025 * (1 - s.night), 0.4);
+    const music = this.quiet ? 0 : this.radioOn && s.driving ? 0.5 : s.club || 0; // the club plays the second station
+    set(this.radioG.gain, music, 0.2);
 
     // Far-off horns, so the district sounds lived in.
-    if (t > this.nextAmbient) {
+    if (t > this.nextAmbient && !this.quiet) {
       this.nextAmbient = t + 3 + Math.random() * 9;
       const f = 330 + Math.random() * 260, n = 1 + Math.floor(Math.random() * 3);
       for (let i = 0; i < n; i++) setTimeout(() => this.blip({ freq: f, dur: 0.14 + Math.random() * 0.25, gain: 0.012 + Math.random() * 0.012, type: 'square' }), i * 230);
     }
     // Radio: an original generative loop, scheduled a little ahead of time.
-    while (this.radioOn && this.nextBeat < t + 0.2) { this.playBeat(this.beat++, this.nextBeat); this.nextBeat += (this.station ? 0.19 : 0.25); }
-    if (!this.radioOn) this.nextBeat = t + 0.1;
+    if (s.club) this.station = 1;
+    const playing = this.radioOn || s.club > 0;
+    while (playing && this.nextBeat < t + 0.2) { this.playBeat(this.beat++, this.nextBeat); this.nextBeat += (this.station ? 0.19 : 0.25); }
+    if (!playing) this.nextBeat = t + 0.1;
   }
 
   playBeat(i, t) {
