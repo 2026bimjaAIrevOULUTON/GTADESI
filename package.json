@@ -8,6 +8,7 @@
   "scripts": {
     "build": "node tools/build.mjs",
     "dev": "node tools/build.mjs --serve",
+    "studio": "node tools/build-studio.mjs",
     "test": "node --test tests/unit/*.test.mjs",
     "test:browser": "node tests/browser/smoke.mjs"
   },

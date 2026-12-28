@@ -32,3 +32,6 @@ warnings.log
 
 # Node
 node_modules/
+tools/characters/sheets/*.jpg
+tools/characters/sheets/*.png
+__pycache__/
