@@ -51,22 +51,25 @@ export function circleVsBox(x, z, r, b) {
   return { nx: sides[0][1], nz: sides[0][2], depth: sides[0][0] + r };
 }
 
+/** Distance along a ray to one box, or `max`. A ray that starts inside the box ignores it. */
+export function rayVsBox(b, ox, oy, oz, dx, dy, dz, max, pad = 0) {
+  let t0 = 0, t1 = max;
+  const slab = (o, d, lo, hi) => {
+    if (Math.abs(d) < 1e-7) return o > lo && o < hi;
+    let a = (lo - o) / d, c = (hi - o) / d;
+    if (a > c) [a, c] = [c, a];
+    t0 = Math.max(t0, a); t1 = Math.min(t1, c);
+    return t0 <= t1;
+  };
+  return slab(ox, dx, b.x0 - pad, b.x1 + pad) && slab(oy, dy, b.y0 - pad, b.y1 + pad) && slab(oz, dz, b.z0 - pad, b.z1 + pad) && t0 > 0 ? t0 : max;
+}
+
 /** Distance along a ray to the first box, or `max`. Used to keep the camera out of walls. */
 export function rayVsGrid(grid, ox, oy, oz, dx, dy, dz, max, pad = 0.25) {
   const mx = ox + dx * max / 2, mz = oz + dz * max / 2;
   let best = max;
   for (const b of grid.query(mx, mz, max / 2 + 1, grid.rayTmp || (grid.rayTmp = []))) {
-    let t0 = 0, t1 = best;
-    const slab = (o, d, lo, hi) => {
-      if (Math.abs(d) < 1e-7) return o > lo && o < hi;
-      let a = (lo - o) / d, c = (hi - o) / d;
-      if (a > c) [a, c] = [c, a];
-      t0 = Math.max(t0, a); t1 = Math.min(t1, c);
-      return t0 <= t1;
-    };
-    if (slab(ox, dx, b.x0 - pad, b.x1 + pad) && slab(oy, dy, b.y0 - pad, b.y1 + pad) && slab(oz, dz, b.z0 - pad, b.z1 + pad)) {
-      if (t0 > 0) best = Math.min(best, t0);
-    }
+    best = Math.min(best, rayVsBox(b, ox, oy, oz, dx, dy, dz, best, pad));
   }
   return best;
 }

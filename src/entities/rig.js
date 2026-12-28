@@ -6,6 +6,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { damp, clamp } from '../core/math.js';
 import { Person } from './person.js';
+import { upgrade } from '../characters/materials.js';
 
 const packs = new Map(), waiting = new Map();
 // Names a clip may go by, first match wins. Anything missing falls back to idle.
@@ -45,6 +46,19 @@ export function loadCharacter(id, base = 'characters/') {
   return job;
 }
 
+/**
+ * Marks a character material so the picture knows where people are: it writes 0.5 into the unused alpha of the frame.
+ * The ambient occlusion pass eases off there, because on faces and necks it reads hair cards as deep creases and paints dark blotches.
+ */
+function tag(m) {
+  if (m.userData.person || m.transparent || m.alphaToCoverage || m.alphaTest > 0 || /^hair/i.test(m.name)) return m;      // hair needs its alpha for soft edges
+  const before = m.onBeforeCompile, key = m.customProgramCacheKey;
+  m.onBeforeCompile = function (sh, r) { before?.call(this, sh, r); sh.fragmentShader = sh.fragmentShader.replace(/\}\s*$/, '  gl_FragColor.a = 0.5;\n}'); };
+  m.customProgramCacheKey = function () { return `${key ? key.call(this) : ''}|person`; };
+  m.userData.person = true; m.needsUpdate = true;
+  return m;
+}
+
 function makePack(id, gltf, data) {
   const scene = gltf.scene; scene.updateMatrixWorld(true);
   const box = new THREE.Box3().setFromObject(scene), tall = box.max.y - box.min.y || 1;
@@ -53,7 +67,13 @@ function makePack(id, gltf, data) {
     const want = data.clips?.[state] ? [String(data.clips[state]).toLowerCase()] : names;
     clips[state] = gltf.animations.find((c) => want.includes(c.name.toLowerCase())) || gltf.animations.find((c) => want.some((n) => c.name.toLowerCase().includes(n))) || null;
   }
-  scene.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; } });
+  // Skin, hair, eyes and cloth get the character work's own shading (src/characters/materials.js), as in its studio.
+  scene.traverse((o) => {
+    if (!o.isMesh) return;
+    o.castShadow = true; o.frustumCulled = false;
+    const one = (m) => { if (/^hair/i.test(m.name) && o.geometry.getAttribute('_strand')) o.geometry.setAttribute('strand', o.geometry.getAttribute('_strand')); return tag(upgrade(m)); };
+    o.material = Array.isArray(o.material) ? o.material.map(one) : one(o.material);
+  });
   return { id, scene, clips, height: data.height || tall, scale: (data.height || tall) / tall, lift: -box.min.y, name: data.name || id };
 }
 
@@ -77,6 +97,8 @@ export class RiggedPerson {
 
   /** speed in m/s along the ground. state: 'ground' | 'air' | 'sit' | 'down'. Returns true on the frames a foot lands. */
   animate(dt, speed, state = 'ground') {
+    // Set `far` on a figure a long way off: its skeleton is then worked out one frame in four, which nobody can see from there.
+    if (this.far) { this.wait = (this.wait || 0) + 1; this.owed = (this.owed || 0) + dt; if (this.wait % 4) return false; dt = this.owed; this.owed = 0; }
     let want = state === 'ground' ? (speed < 0.25 ? 'idle' : speed < 3.4 || !this.has('run') ? 'walk' : 'run') : state;
     if (!this.has(want)) want = want === 'run' ? 'walk' : 'idle';
     if (!this.has(want)) want = this.now;
@@ -97,5 +119,21 @@ export class RiggedPerson {
   }
 }
 
+/** A rigged person with a lighter stand-in for distance. Set `far` each frame; only the model being shown is animated. */
+export class LodPerson {
+  constructor(pack, look = {}) {
+    this.full = new RiggedPerson(pack, look); this.light = new RiggedPerson(pack.far, look);
+    this.root = new THREE.Group(); this.root.add(this.full.root, this.light.root); this.far = false; this.light.root.visible = false;
+    this.sitHeight = this.full.sitHeight;
+  }
+  has(state) { return this.full.has(state); }
+  animate(dt, speed, state = 'ground') {
+    const swap = this.far && !this.wasFar ? 1 : !this.far && this.wasFar ? -1 : 0; this.wasFar = this.far;
+    if (swap) { this.full.root.visible = !this.far; this.light.root.visible = this.far; }
+    const p = this.far ? this.light : this.full; p.far = this.far;
+    return p.animate(dt, speed, state);
+  }
+}
+
 /** A person to put in the world: the loaded model when there is one, the built-in figure otherwise. */
-export function makePerson(pack, look, shadows = true) { return pack ? new RiggedPerson(pack, look) : new Person(look, shadows); }
+export function makePerson(pack, look, shadows = true) { return pack ? (pack.far ? new LodPerson(pack, look) : new RiggedPerson(pack, look)) : new Person(look, shadows); }

@@ -14,6 +14,7 @@ export class Traffic {
     this.packs = packs;
     this.scene = scene; this.world = world; this.net = world.roads; this.theme = theme; this.tex = tex; this.counts = counts;
     this.vehicles = []; this.peds = [];
+    this.density = 1; // 0 to 1: how many of the drivers are out. Set by src/live from the hour of day.
     this.park(world.spawn, counts);
     for (let k = 0; k < counts.cars; k++) this.addDriver(null, world.spawn);
     for (let k = 0; k < counts.peds; k++) this.addPed(world.spawn);
@@ -149,7 +150,8 @@ export class Traffic {
   updatePed(ped, dt, player) {
     const pd2 = (ped.x - player.x) ** 2 + (ped.z - player.z) ** 2;
     if (pd2 > 210 * 210 || !ped.seg || ped.seg.dead) { this.placePed(ped, player, 70, 170); ped.down = 0; }
-    ped.p.root.visible = pd2 < 150 * 150;
+    ped.p.root.visible = pd2 < 70 * 70; ped.p.far = pd2 > 18 * 18;
+    const shade = pd2 < 28 * 28; if (shade !== ped.shade) { ped.shade = shade; ped.p.root.traverse((o) => { if (o.isMesh) o.castShadow = shade; }); }   // only near walkers cast shadows                   // far figures move their limbs less often
     ped.tick -= dt; if (ped.tick < 0) { ped.tick = 0.4; ped.onRoad = this.world.onRoad(ped.x, ped.z); }
     if (ped.down > 0) {
       ped.down -= dt; ped.x += ped.vx * dt; ped.z += ped.vz * dt; ped.vx *= 1 - damp(5, dt); ped.vz *= 1 - damp(5, dt);
@@ -179,8 +181,17 @@ export class Traffic {
     ped.p.root.position.set(ped.x, this.world.groundAt(ped.x, ped.z), ped.z); ped.p.root.rotation.y = ped.h;
   }
 
+  /** Takes drivers off the road, or brings them back, where the player cannot see it happen. */
+  match(player) {
+    const drivers = this.vehicles.filter((v) => v.ai || v.away), out = drivers.filter((v) => !v.away), want = Math.round(clamp(this.density, 0, 1) * this.counts.cars);
+    if (out.length > want) { const v = out.find((c) => (c.x - player.x) ** 2 + (c.z - player.z) ** 2 > 200 * 200); if (v) { v.away = true; v.ai = null; v.asleep = true; v.vx = v.vz = 0; v.place(1e6 + v.uid * 50, 1e6, 0); v.group.visible = false; } }
+    else if (out.length < want) { const v = drivers.find((c) => c.away); if (v) { this.addDriver(v, player, 200, 330); if (v.ai) v.away = false; } }
+  }
+
   update(dt, time, player, night) {
+    this.matchT = (this.matchT || 0) - dt; if (this.matchT <= 0) { this.matchT = 0.5; this.match(player); }
     for (const v of this.vehicles) {
+      if (v.away) continue;
       const d2 = (v.x - player.x) ** 2 + (v.z - player.z) ** 2;
       v.group.visible = d2 < 190 * 190;
       v.lights = night > 0.35;

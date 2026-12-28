@@ -1,8 +1,8 @@
 // Every surface is drawn here in code, so nothing is downloaded and there is no
 // photo or map imagery to license. RGB is colour; alpha is glass (used for shine
 // and for lit windows at night).
-export const LAYER = { PLOT: 0, DENSE: 1, TOWER_A: 2, TOWER_B: 3, GLASS: 4, OFFICE: 5, SHED: 6, CIVIC: 7, TEMPLE: 8, SHOPS_A: 9, SHOPS_B: 10, ROOF: 11, ROOF_TANKS: 12, BRICK: 13, WALL: 14 };
-const COUNT = 15;
+export const LAYER = { PLOT: 0, DENSE: 1, TOWER_A: 2, TOWER_B: 3, GLASS: 4, OFFICE: 5, SHED: 6, CIVIC: 7, TEMPLE: 8, SHOPS_A: 9, SHOPS_B: 10, ROOF: 11, ROOF_TANKS: 12, BRICK: 13, WALL: 14, SOCIETY: 15, MALL: 16, LUXE: 17, ARCADE: 18 };
+const COUNT = 19;
 export const FACADE_BAYS = 4, FACADE_FLOORS = 4, BAY = 3.2, FLOOR = 3.2;
 
 function rng(s) { return () => { s = (s + 0x6d2b79f5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
@@ -73,6 +73,9 @@ function balcony(s, x, y, w, rail) {
   s.solid(x - 3, y + 100, w + 6, 11, "#efece4"); s.shade(x - 3, y + 111, w + 6, 15, 0.5);
 }
 
+/** Main wall colour of Silicon City. The walk-in tower uses the same value. */
+export const SOCIETY_WALL = "#CABCA8";
+
 const PAINT = {
   [LAYER.PLOT](s) {
     s.box(0, 0, 512, 512, "#e6dfd2"); s.grime(60, 0.25);
@@ -106,6 +109,52 @@ const PAINT = {
   [LAYER.TOWER_B](s) {
     s.box(0, 0, 512, 512, "#d6d8d6"); s.box(0, 0, 60, 512, "#6b7780"); s.box(250, 0, 70, 512, "#c2a27c"); s.grime(26, 0.18);
     for (let f = 0; f < 4; f++) { const y = f * B; window_(s, 72, y + 30, 50, 64, "#404a50", false); balcony(s, 134, y + 12, 112, "glass"); window_(s, 262, y + 34, 46, 58, "#404a50", false); balcony(s, 330, y + 12, 112, "glass"); window_(s, 456, y + 34, 42, 58, "#404a50", false); }
+  },
+  // Silicon City: beige render, white curved balconies on fat balusters, streaks, a few glazed in.
+  [LAYER.SOCIETY](s) {
+    s.box(0, 0, 512, 512, SOCIETY_WALL); s.box(228, 0, 56, 512, "#A39080"); s.shade(228, 0, 56, 512, 0.25); s.grime(90, 0.32);
+    for (let f = 0; f < 4; f++) {
+      const y = f * B;
+      s.solid(0, y + 124, 512, 4, "#b5a591");
+      window_(s, 146, y + 36, 58, 54, "#ece7db", true); window_(s, 304, y + 36, 58, 54, "#ece7db", true);
+      s.solid(250, y + 40, 14, 26, "#4a4f50"); if (s.r() > 0.35) ac(s, 236, y + 84);
+      for (const x of [8, 384]) {
+        const shut = s.r() > 0.72;
+        s.solid(x, y, 120, 96, "#75695b"); s.shade(x, y, 120, 56, 0.7);
+        if (shut) { s.glass(x + 2, y + 10, 116, 54, "#5d7076", 190); for (let i = 0; i < 5; i++) s.solid(x + i * 29, y + 10, 3, 54, "#e8e4da"); }
+        else { s.glass(x + 14, y + 20, 50, 74, "#33434d"); s.solid(x + 38, y + 20, 3, 74, "#e5e2da"); if (s.r() > 0.4) for (let i = 0; i < 4; i++) s.solid(x + 70 + i * 12, y + 30, 9, 20 + s.r() * 14, ["#b8423a", "#2f6f8f", "#e0b13c", "#e9e6df", "#5a8a55"][Math.floor(s.r() * 5)]); }
+        // The balcony front bulges, so it is lighter in the middle than at the sides.
+        s.solid(x - 5, y + 62, 130, 8, "#fbf8f1"); s.solid(x - 5, y + 98, 130, 16, "#f3efe6"); s.shade(x - 5, y + 114, 130, 14, 0.5);
+        for (let i = 0; i < 11; i++) { const e = Math.abs(i - 5) / 5, c = Math.round(246 - e * e * 62); s.solid(x - 3 + i * 11.6, y + 70, 7.6, 28, `rgb(${c},${c - 4},${c - 12})`); s.box(x - 1 + i * 11.6, y + 78, 3.6, 12, "rgba(255,255,255,.45)"); }
+        for (let i = 0; i < 3; i++) s.box(x + s.r() * 116, y + 100, 2 + s.r() * 4, 14 + s.r() * 12, "rgba(70,58,46,.3)");
+      }
+    }
+  },
+  // Mall: pale stone panels, a tall glass bay, poster bays and thin lit strips.
+  [LAYER.MALL](s) {
+    s.box(0, 0, 512, 512, "#d6cdbf"); s.grime(40, 0.14);
+    for (let y = 0; y < 512; y += 64) s.box(0, y, 512, 1.6, "rgba(90,80,70,.4)");
+    for (let x = 0; x < 512; x += 64) s.box(x, 0, 1.6, 512, "rgba(90,80,70,.35)");
+    for (let f = 0; f < 4; f++) for (let i = 0; i < 3; i++) s.glass(20 + i * 52, f * B + 4, 48, 118, "#4f7488");
+    s.solid(180, 0, 6, 512, "#8d5a2c"); s.solid(12, 0, 6, 512, "#8d5a2c");
+    for (const [x, y, w, h] of [[228, 40, 252, 170], [228, 296, 120, 170]]) { s.glass(x, y, w, h, "#46697c"); for (let i = 42; i < w; i += 42) s.solid(x + i, y, 4, h, "#a9adad"); s.solid(x, y + h / 2, w, 4, "#a9adad"); s.shade(x, y, w, 40, 0.4); }
+    s.solid(368, 296, 112, 170, "#7d3048"); s.box(378, 306, 92, 150, "#b5445f"); s.box(402, 330, 44, 70, "#f0c27a"); s.box(390, 418, 68, 9, "#f7e6cc");
+    for (const y of [250, 506]) { s.glass(196, y, 316, 5, "#fff1cf"); s.box(196, y, 316, 5, "#fff1cf"); }
+  },
+  // Long orange and ochre block: cream bands, brown vertical strips, plain square windows.
+  [LAYER.ARCADE](s) {
+    s.box(0, 0, 512, 512, "#cf7a3a"); s.box(256, 0, 256, 512, "#d99a4c"); s.grime(60, 0.22);
+    for (let f = 0; f < 4; f++) {
+      const y = f * B; s.solid(0, y + 104, 512, 18, "#f0e4cd"); s.shade(0, y + 122, 512, 6, 0.35);
+      for (let b = 0; b < 8; b++) { s.solid(b * 64 + 13, y + 31, 38, 50, "#f0e4cd"); s.glass(b * 64 + 17, y + 35, 30, 42, "#3f5560"); }
+    }
+    for (const x of [0, 192, 256, 448]) s.solid(x, 0, 11, 512, "#6d3f28");
+  },
+  // Dark curtain wall with bright fins, for new towers and showrooms.
+  [LAYER.LUXE](s) {
+    s.box(0, 0, 512, 512, "#1c262e");
+    for (let f = 0; f < 4; f++) for (let b = 0; b < 8; b++) { s.glass(b * 64 + 3, f * B + 3, 58, 104, ["#335263", "#2c4757", "#3d6071"][Math.floor(s.r() * 3)]); s.solid(b * 64 + 3, f * B + 109, 58, 16, "#2a343b"); }
+    for (const x of [0, 256]) s.solid(x, 0, 10, 512, "#c9cdd0");
   },
   [LAYER.GLASS](s) {
     s.box(0, 0, 512, 512, "#2c3b46");
@@ -202,6 +251,24 @@ function finish(THREE, t) {
   t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter;
   t.generateMipmaps = true; t.anisotropy = 8; t.needsUpdate = true;
+  return t;
+}
+
+/** A date palm: ringed trunk and a burst of drooping fronds. */
+export function palmTexture(THREE, size = 256) {
+  const c = document.createElement("canvas"); c.width = c.height = size;
+  const g = c.getContext("2d"), r = rng(41), k = size / 256;
+  g.scale(k, k);
+  for (let y = 80; y < 256; y += 5) { g.fillStyle = (y / 5) % 2 ? "#6f5b45" : "#59472f"; g.fillRect(121 - (y - 80) * 0.02, y, 13 + (y - 80) * 0.04, 5); }
+  for (let i = 0; i < 26; i++) {
+    const a = -Math.PI * (0.02 + 0.96 * (i / 25)) , L = 88 + r() * 26, ex = 128 + Math.cos(a) * L, ey = 80 + Math.sin(a) * L * 0.62 + 26, l = 0.7 + r() * 0.45, mx = 128 + Math.cos(a) * L * 0.55, my = 76 + Math.sin(a) * L * 0.85;
+    for (let q = 0.12; q < 1; q += 0.035) {
+      const x = (1 - q) ** 2 * 128 + 2 * q * (1 - q) * mx + q * q * ex, y = (1 - q) ** 2 * 82 + 2 * q * (1 - q) * my + q * q * ey, n = (1 - q * 0.6) * 15;
+      g.strokeStyle = `rgb(${78 * l},${104 * l},${50 * l})`; g.lineWidth = 2.4;
+      g.beginPath(); g.moveTo(x - n * 0.5, y + n * 0.75); g.lineTo(x, y); g.lineTo(x + n * 0.5, y + n * 0.75); g.stroke();
+    }
+  }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
   return t;
 }
 

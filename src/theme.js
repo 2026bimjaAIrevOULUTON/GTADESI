@@ -12,11 +12,15 @@ export const THEME = {
   names: { player: 'Arush', wife: 'Sukriti' },
 
   // The walk-in home tower. The flat label is deliberately not a real address.
-  tower: { name: 'E', flatLabel: 'E-70X', tint: 0xd8c9ad },
+  tower: { name: 'E', flatLabel: 'E-70X', tint: 0xdccfbc },
+
+  // The overhead city screen, and where the live files come from (see README, "Live world"). An empty feed keeps the game offline.
+  overhead: { title: 'Upar Se', native: 'ऊपर से' },
+  liveFeed: 'https://raw.githubusercontent.com/2026bimjaAIrevOULUTON/GTADESI/live-data/',
 
   // Rigged models from the characters/ folder, by id (see characters/README.md). Where a file is missing,
   // the built-in figure is used. `player` is who you play, `home` waits in the flat, `street` are the walkers.
-  characters: { player: 'hero', home: { id: 'sonakshi', name: 'Sukriti' }, street: [] },
+  characters: { player: 'hero', home: { id: 'sonakshi', name: 'Sukriti' }, street: ['walker_a', 'walker_b', 'walker_c', 'walker_d', 'walker_e', 'walker_f'] },
 
   player: {
     skin: 0x9a6242, hair: 0x14100e, top: 0x9c2f22, sleeve: 0x9c2f22,

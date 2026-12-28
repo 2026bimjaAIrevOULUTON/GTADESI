@@ -13,7 +13,7 @@ import pyarrow.fs as fs
 import pyarrow.parquet as pq
 from PIL import Image
 
-from area import BBOX, RELEASE, TERRAIN_ZOOM, terrain_tiles
+from area import BBOX, PLACES_BBOX, RELEASE, TERRAIN_ZOOM, terrain_tiles
 
 COLUMNS = {
     "segment": ["names", "subtype", "class", "road_flags", "rail_flags", "level_rules", "width_rules", "geometry"],
@@ -21,9 +21,10 @@ COLUMNS = {
     "land_use": ["names", "subtype", "class", "geometry"],
     "land": ["subtype", "class", "geometry"],
     "infrastructure": ["names", "subtype", "class", "geometry"],
+    "place": ["basic_category", "confidence", "geometry"],
     "building": ["height", "num_floors", "is_underground", "subtype", "class", "geometry"],
 }
-THEME = {"segment": "transportation", "building": "buildings"}
+THEME = {"segment": "transportation", "building": "buildings", "place": "places"}
 
 
 def main():
@@ -37,7 +38,11 @@ def main():
     inside = (f("xmin") < east) & (f("xmax") > west) & (f("ymin") < north) & (f("ymax") > south)
     for kind, cols in COLUMNS.items():
         path = f"overturemaps-us-west-2/release/{RELEASE}/theme={THEME.get(kind, 'base')}/type={kind}/"
-        table = ds.dataset(path, filesystem=s3).to_table(columns=cols, filter=inside)
+        where = inside
+        if kind == "place":                 # shop points are only used round Noida, to find shopping streets
+            w, so, e, n = PLACES_BBOX
+            where = (f("xmin") > w) & (f("xmax") < e) & (f("ymin") > so) & (f("ymax") < n)
+        table = ds.dataset(path, filesystem=s3).to_table(columns=cols, filter=where)
         pq.write_table(table, os.path.join(cache, f"raw_{kind}.parquet"), compression="zstd")
         print(f"{kind}: {table.num_rows}", flush=True)
 

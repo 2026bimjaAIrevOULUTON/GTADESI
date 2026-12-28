@@ -41,5 +41,16 @@ export function buildBoards(world) {
   // Free-standing boards get two legs.
   const leg = new THREE.MeshStandardMaterial({ color: 0x4a4f55, roughness: 0.7 });
   for (const b of boards) if (b.post) for (const s of [-1, 1]) { const m = new THREE.Mesh(new THREE.BoxGeometry(0.12, b.y - H / 2, 0.12), leg); m.position.set(b.x + b.nz * s * (W / 2 - 0.3), (b.y - H / 2) / 2, b.z - b.nx * s * (W / 2 - 0.3)); group.add(m); }
-  return { group, boards, update(night) { mat.emissiveIntensity = 0.1 + night * 1.1; } };
+  // Strings of warm bulbs from each shopfront out over the pavement: the market is at its brightest after dark.
+  const bulbs = [];
+  for (const b of boards) for (const s of [-1, 1]) {
+    const ax = b.x + b.nz * s * W / 2, az = b.z - b.nx * s * W / 2, bx = ax + b.nx * 5.5 + b.nz * s * 1.6, bz = az + b.nz * 5.5 - b.nx * s * 1.6;
+    for (let k = 0; k <= 12; k++) { const t = k / 12; bulbs.push(ax + (bx - ax) * t, b.y - H / 2 - 0.1 - Math.sin(t * Math.PI) * 0.55 - t * 0.5, az + (bz - az) * t); }
+  }
+  const dots = new THREE.BufferGeometry(); dots.setAttribute('position', new THREE.Float32BufferAttribute(bulbs, 3));
+  const dc = document.createElement('canvas'); dc.width = dc.height = 32; const dg = dc.getContext('2d'), gr = dg.createRadialGradient(16, 16, 0, 16, 16, 16);
+  gr.addColorStop(0, '#fff'); gr.addColorStop(0.45, 'rgba(255,255,255,0.9)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); dg.fillStyle = gr; dg.fillRect(0, 0, 32, 32);
+  const glow = new THREE.PointsMaterial({ map: new THREE.CanvasTexture(dc), color: new THREE.Color(2.6, 1.7, 0.7), size: 0.3, sizeAttenuation: true, toneMapped: false, transparent: true, depthWrite: false });
+  const lights = new THREE.Points(dots, glow); lights.frustumCulled = false; if (bulbs.length) group.add(lights);
+  return { group, boards, update(night) { mat.emissiveIntensity = 0.1 + night * 1.1; lights.visible = night > 0.25; glow.opacity = Math.min(1, night * 1.4); } };
 }

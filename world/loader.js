@@ -4,8 +4,8 @@
 //
 // Metres, x east, y up, z south. Heading h means forward = (sin h, 0, cos h).
 
-export const KIND = { HOUSE: 0, TOWER: 1, OFFICE: 2, RETAIL: 3, SHED: 4, CIVIC: 5, TEMPLE: 6, DENSE: 7, WALL: 8, SHOP: 0x40 };
-export const AREA = { PARK: 0, GRASS: 1, WOOD: 2, FARM: 3, WATER: 4, PAVED: 5, SAND: 6, PITCH: 7, GARDEN: 8 };
+export const KIND = { HOUSE: 0, TOWER: 1, OFFICE: 2, RETAIL: 3, SHED: 4, CIVIC: 5, TEMPLE: 6, DENSE: 7, WALL: 8, SOCIETY: 9, MALL: 10, LUXE: 11, ARCADE: 12, SHOP: 0x40 };
+export const AREA = { PARK: 0, GRASS: 1, WOOD: 2, FARM: 3, WATER: 4, PAVED: 5, SAND: 6, PITCH: 7, GARDEN: 8, COURT: 9 };
 export const ROAD = { METRO: 20, RAILWAY: 21 };       // 0 motorway … 6 residential … 10 track, 11 footpath
 export const PROP = { SIGNAL: 0, LAMP: 1, BUS_STOP: 2, PYLON: 3 };
 
