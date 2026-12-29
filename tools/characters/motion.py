@@ -90,7 +90,7 @@ def align(a, b):
     return Rot.identity() if s < 1e-8 else Rot.from_rotvec(ax / s * np.arctan2(s, c))
 
 
-def retarget(bvh, names, parents, joints, start=0.0, end=None, fps=30, loop=False, travel=False, relax=0.0, head_up=0.22):
+def retarget(bvh, names, parents, joints, start=0.0, end=None, fps=30, loop=False, travel=False, relax=0.0, head_up=0.22, narrow=0.0, plant=False):
     """Local rotations (frames, bones, xyzw) and hips positions for one clip."""
     step = max(1, int(round(1 / fps / bvh.dt)))
     a = int(start / bvh.dt)
@@ -118,6 +118,58 @@ def retarget(bvh, names, parents, joints, start=0.0, end=None, fps=30, loop=Fals
             world[i] = Rot.from_rotvec(np.stack([0 * f[:, 0], np.arctan2(f[:, 0], f[:, 2]), 0 * f[:, 0]], 1))
         else:
             world[i] = world[parents[i]] if parents[i] >= 0 else Rot.identity(len(fr))
+    if plant:  # talking and gesturing: the capture's wandering legs are replaced by a quiet stand; the upper body keeps its motion
+        hi = names.index("hips")
+        world[hi] = Rot.from_rotvec(world[hi].as_rotvec() * 0.3)
+        sway = world[hi].as_rotvec()
+        for S, sg in (("left", 1), ("right", -1)):
+            d0 = joints[names.index(f"{S}Foot")] - joints[names.index(f"{S}UpperLeg")]
+            up = align(d0, np.array([-sg * 0.06, -1.0, 0.0]))  # legs straight down under the hips, feet a little apart
+            for x in (f"{S}UpperLeg", f"{S}LowerLeg", f"{S}Foot", f"{S}Toes"):
+                if x in names:
+                    world[names.index(x)] = Rot.from_rotvec(sway * [0, 1, 0]) * (up if "Leg" in x else Rot.identity())
+        narrow = 0.0
+    arms_in = 0.04 if (narrow or plant) else 0.0
+    if narrow:  # standing clips: legs come in under the hips so the feet are close, as a person stands at rest
+        for S, sg in (("left", 1), ("right", -1)):
+            for x in (f"{S}UpperLeg", f"{S}LowerLeg"):
+                if x in names:
+                    world[names.index(x)] = Y * Rot.from_euler("z", -sg * narrow) * Y.inv() * world[names.index(x)]
+    if arms_in:  # the arms hang closer to the body
+        for S, sg in (("left", 1), ("right", -1)):
+            for x in (f"{S}UpperArm", f"{S}LowerArm", f"{S}Hand"):
+                if x in names:
+                    world[names.index(x)] = Y * Rot.from_euler("z", -sg * arms_in) * Y.inv() * world[names.index(x)]
+    def swing(a, b):  # per-frame smallest rotation from fixed direction a to directions b
+        a = a / np.linalg.norm(a)
+        b = b / np.linalg.norm(b, axis=1, keepdims=True)
+        ax = np.cross(a, b)
+        sn = np.linalg.norm(ax, axis=1, keepdims=True)
+        return Rot.from_rotvec(ax / np.maximum(sn, 1e-9) * np.arctan2(sn, (b @ a)[:, None]))
+    for S in ("left", "right"):
+        need = [f"{S}Shoulder", f"{S}UpperArm", f"{S}LowerArm", f"{S}Hand", "upperChest"]
+        if not all(x in names for x in need):
+            continue
+        sh, ua, la, ha, ch = (names.index(x) for x in need)
+        # shoulder rhythm: the collarbone follows the arm up and forward, about a third of the way
+        c0 = joints[ua] - joints[sh]
+        c0 = c0 / np.linalg.norm(c0)
+        a0 = joints[la] - joints[ua]
+        d = (world[ch].inv() * world[ua]).apply(a0 / np.linalg.norm(a0))
+        lift = np.clip(d[:, 1] + 0.35, 0, 1.35)
+        tgt = c0 + np.stack([0 * lift, 0.42 * lift, 0.22 * np.clip(d[:, 2], -0.5, 1)], 1)
+        tgt = gaussian_filter1d(tgt, 1.5, axis=0, mode="nearest")
+        world[sh] = world[ch] * swing(c0, tgt)
+        # forearm twist: half of the hand's turn about the forearm goes to the twist joint, so the wrist does not pinch
+        tw = f"{S}LowerArmTwist"
+        if tw in names:
+            ax = joints[ha] - joints[la]
+            ax = ax / np.linalg.norm(ax)
+            ql = (world[la].inv() * world[ha]).as_quat()
+            pr = ql[:, :3] @ ax
+            ang = 2 * np.arctan2(pr, ql[:, 3])
+            ang = (ang + np.pi) % (2 * np.pi) - np.pi
+            world[names.index(tw)] = world[la] * Rot.from_rotvec(ax[None] * (0.5 * ang)[:, None])
     q = np.zeros((len(fr), len(names), 4))
     for i in range(len(names)):
         loc = world[i] if parents[i] < 0 else world[parents[i]].inv() * world[i]
@@ -126,7 +178,9 @@ def retarget(bvh, names, parents, joints, start=0.0, end=None, fps=30, loop=Fals
         for f, c in (("Index", 0.28), ("Middle", 0.34), ("Ring", 0.4), ("Little", 0.46)):
             for seg, w in (("Proximal", 1.0), ("Intermediate", 1.2), ("Distal", 0.7)):
                 if n in (f"left{f}{seg}", f"right{f}{seg}"):
-                    q[:, i] = Rot.from_euler("z", (-1 if n.startswith("left") else 1) * c * w).as_quat()
+                    # fingers breathe a little, each on its own rhythm, so the hands are not frozen
+                    live = 1 + 0.22 * np.sin(2 * np.pi * np.arange(len(fr)) / len(fr) * (1 + (loop is False)) + c * 9 + (1.3 if n.startswith("left") else 0))
+                    q[:, i] = Rot.from_rotvec(np.stack([0 * live, 0 * live, (-1 if n.startswith("left") else 1) * c * w * live], 1)).as_quat()
     # hips: scale by leg length, stay in place
     L = lambda J, c: sum(np.linalg.norm(J[c[k + 1]] - J[c[k]]) for k in range(len(c) - 1))
     tl = L(joints, [names.index(x) for x in ("leftUpperLeg", "leftLowerLeg", "leftFoot")])
@@ -144,6 +198,10 @@ def retarget(bvh, names, parents, joints, start=0.0, end=None, fps=30, loop=Fals
         t[:, [0, 2]] = hips[[0, 2]] + (hp[:, [0, 2]] - path) * k
     else:
         t[:, [0, 2]] = hips[[0, 2]] + (hp[:, [0, 2]] - hp[0, [0, 2]]) * k
+    if plant:
+        t[:, [0, 2]] = hips[[0, 2]]
+        d0 = joints[names.index("leftFoot")] - joints[names.index("leftUpperLeg")]
+        t[:, 1] = hips[1] + (np.linalg.norm(d0) * 0.9994 + d0[1])
     if loop:  # ease the last frames into the first
         m = min(len(fr) // 3, int(fps * 0.4))
         w = np.linspace(0, 1, m + 2)[1:-1]
@@ -183,10 +241,10 @@ def add_clips(g, node_ids, names, parents, joints, clips, folder):
         start, end, loop = c.get("start", 0.0), c.get("end"), False
         if c.get("loop"):
             end, loop = best_loop(bvh, start, *c["loop"]), True
-        q, t, time = retarget(bvh, names, parents, joints, start, end, c.get("fps", 30), loop)
+        q, t, time = retarget(bvh, names, parents, joints, start, end, c.get("fps", 30), loop, narrow=c.get("narrow", 0.0), plant=c.get("plant", False))
         ti = g.acc(time, minmax=True)
         samplers, channels = [], []
-        moving = [i for i in range(len(names)) if names[i] in MAP or names[i].startswith("hair") or any(f in names[i] for f in ("Index", "Middle", "Ring", "Little"))]
+        moving = [i for i in range(len(names)) if names[i] in MAP or names[i].endswith(("Shoulder", "LowerArmTwist")) or names[i].startswith("hair") or any(f in names[i] for f in ("Index", "Middle", "Ring", "Little"))]
         for i in moving:
             samplers.append({"input": ti, "output": g.acc(np.round(np.clip(q[:, i], -1, 1) * 32767).astype("int16"), normalized=True) if os.environ.get("CHAR_LOD") in ("game", "walker") else g.acc(q[:, i]), "interpolation": "LINEAR"})
             channels.append({"sampler": len(samplers) - 1, "target": {"node": node_ids[i], "path": "rotation"}})

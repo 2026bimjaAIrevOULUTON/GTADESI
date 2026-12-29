@@ -156,6 +156,21 @@ class Dress:
             sm = C.smooth(q, t, 40, 0.5)
             q = sm + R.vertex_normals(sm, t) * (o["loose"] * 1.2)
             q = self.loose.push(q, np.full(len(q), o["loose"] * 0.8))  # smoothing must not shrink the leg
+        # the front panel between the hips spans flat like real fabric under tension; cloth never outlines the body there
+        hy = J(self.B, "leftUpperLeg")[1]
+        w = smoothstep(hy - 0.075, hy - 0.035, q[:, 1]) * smoothstep(hy + 0.15, hy + 0.09, q[:, 1]) * smoothstep(0.11, 0.06, np.abs(q[:, 0])) * (q[:, 2] > 0)
+        sel = np.nonzero(w > 0)[0]
+        if len(sel):
+            zb = q[:, 2].copy()
+            bins = np.floor((q[sel, 1] - q[sel, 1].min()) / 0.006).astype(int)
+            for b_ in np.unique(bins):
+                ii = sel[bins == b_]
+                zb[ii] = q[ii, 2].max()
+            q[:, 2] += w * (zb - q[:, 2])
+            keep = q.copy()
+            sm = C.smooth(q, t, 30, 0.5)
+            q = keep + (sm - keep) * np.clip(w * 1.5, 0, 1)[:, None]
+            q[:, 2] += 0.004 * w
         n = R.vertex_normals(q, t)
         # bunching at the ankle, pull lines behind the knee and at the hip crease
         y = q[:, 1]

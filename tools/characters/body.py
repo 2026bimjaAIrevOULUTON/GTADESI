@@ -116,9 +116,26 @@ class Body:
         w = 1 - smoothstep(0.1, 0.9, d)
         out = v.copy()
         out[head] += np.clip(f(v[head]), -0.08, 0.08) * w[:, None]
+        for br in lm.get("sculpt", []):
+            self._brush(out, tri, bar, lm["ids"], br)
         if lm.get("lids", 1):
             self._lids(out, tri, bar, lm["ids"], open_=lm.get("lidOpen", 1.0))
         return out
+
+    def _brush(self, v, tri, bar, ids, br):
+        """One sculpt stroke, mirrored: {"at": landmark id, "r": radius, "move": [x,y,z] and/or "inflate": a}.
+        Lengths are in the base mesh's decimetres; "move" x is outward on both sides."""
+        b = mh.base()
+        ids = list(ids)
+        c = (v[tri[ids.index(br["at"])]] * bar[ids.index(br["at"])][:, None]).sum(0)
+        head = np.nonzero(v[:, 1] > 5.2)[0]
+        full = R.quads_to_tris(b.f[b.faces("body")])
+        n = R.vertex_normals(v, full)
+        for side in ((1, -1) if abs(c[0]) > 0.05 else (1,)):
+            cc = c * [side, 1, 1]
+            w = 1 - smoothstep(0.0, br["r"], np.linalg.norm(v[head] - cc, axis=1))
+            mv = np.array(br.get("move", [0, 0, 0]), float) * [np.sign(cc[0]) if abs(c[0]) > 0.05 else 0, 1, 1]
+            v[head] += w[:, None] * (mv + br.get("inflate", 0.0) * n[head])
 
     def _lids(self, v, tri, bar, ids, S=700, win=0.36, bins=120, open_=1.0):
         """Reshape each eye opening to the outline seen in the reference. Landmarks alone leave the lid edge a little off."""
