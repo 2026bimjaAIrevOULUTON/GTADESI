@@ -479,7 +479,7 @@ class Dress:
         rr = []
         for y in ys:
             yb = max(y, 0.16)  # the hem hangs from the ankles; feet show under it
-            pts = bv[np.abs(bv[:, 1] - yb) < (0.04 if wh - y < 0.05 else 0.022)][:, [0, 2]] - [0, cz]
+            pts = bv[np.abs(bv[:, 1] - yb) < (0.04 if wh - y < 0.05 and not o.get("follow") else 0.022)][:, [0, 2]] - [0, cz]
             # the body rests with its legs apart but stands with them together: measure the wrap round the standing legs
             inn = max(0.0, hp0 - yb) * o.get("legsIn", 0.0)
             pts[:, 0] -= np.sign(pts[:, 0]) * np.minimum(np.abs(pts[:, 0]) * 0.85, inn)
@@ -491,7 +491,7 @@ class Dress:
             tt = (e0[None, :, 0] * ed[None, :, 1] - e0[None, :, 1] * ed[None, :, 0]) / den
             uu = (e0[None, :, 0] * ray[:, None, 1] - e0[None, :, 1] * ray[:, None, 0]) / den
             tt = np.where((tt > 0) & (uu >= -1e-6) & (uu <= 1 + 1e-6), tt, np.inf).min(1)
-            r = np.where(np.isfinite(tt), tt, np.nanmedian(tt[np.isfinite(tt)])) + o.get("ease", 0.012) * np.interp(wh - y, [0, 0.03, 0.12], [1.8, 1.4, 1])
+            r = np.where(np.isfinite(tt), tt, np.nanmedian(tt[np.isfinite(tt)])) + o.get("ease", 0.012) * np.interp(wh - y, [0, 0.03, 0.12], [o.get("topEase", 1.8), 0.5 + 0.5 * o.get("topEase", 1.8), 1])
             r = r + 0.012 * smoothstep(0.03, 0.2, wh - y)  # stands a little off the hips
             r = r + o.get("backEase", 0.03) * smoothstep(0.02, 0.14, wh - y) * np.clip(-np.cos(th), 0, 1) ** 0.6  # and hangs loose behind: the wrap never outlines the body
             if rr:
