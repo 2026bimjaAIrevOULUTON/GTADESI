@@ -90,7 +90,7 @@ def align(a, b):
     return Rot.identity() if s < 1e-8 else Rot.from_rotvec(ax / s * np.arctan2(s, c))
 
 
-def retarget(bvh, names, parents, joints, start=0.0, end=None, fps=30, loop=False, travel=False, relax=0.0, head_up=0.22, narrow=0.0, plant=False, stance=1.0, upright=1.0):
+def retarget(bvh, names, parents, joints, start=0.0, end=None, fps=30, loop=False, travel=False, relax=0.0, head_up=0.22, narrow=0.0, plant=False, stance=1.0, upright=1.0, arms_down=0.0):
     """Local rotations (frames, bones, xyzw) and hips positions for one clip."""
     step = max(1, int(round(1 / fps / bvh.dt)))
     a = int(start / bvh.dt)
@@ -129,6 +129,35 @@ def retarget(bvh, names, parents, joints, start=0.0, end=None, fps=30, loop=Fals
                 if x in names:
                     world[names.index(x)] = Rot.from_rotvec(sway * [0, 1, 0]) * (up if "Leg" in x else Rot.identity())
         narrow = 0.0
+    if plant:  # the captured actor slouches; the mean lean of each trunk bone is taken out, so she stands straight and only the movement stays
+        ci = names.index("upperChest")
+        def level(R):
+            m = R.as_rotvec().mean(0) * [1, 0, 1]
+            return Rot.from_rotvec(-m)
+        Cc = level(world[ci])
+        for i, n in enumerate(names):
+            if n in ("hips", "spine", "chest", "upperChest", "neck", "head"):
+                world[i] = level(world[i]) * world[i]
+            elif not n.startswith("hair") and "Leg" not in n and "Foot" not in n and "Toes" not in n:
+                j, under = i, False
+                while j >= 0:
+                    if j == ci:
+                        under = True
+                        break
+                    j = parents[j]
+                if under:
+                    world[i] = Cc * world[i]
+    if arms_down > 0:  # at rest the arms hang by the sides with a soft elbow, not held out in front as the capture has them
+        for S, sg in (("left", 1), ("right", -1)):
+            ua, la, ha = (names.index(f"{S}{x}") for x in ("UpperArm", "LowerArm", "Hand"))
+            tu = align(joints[la] - joints[ua], np.array([sg * 0.27, -1.0, 0.0]))
+            tl = align(joints[ha] - joints[la], np.array([sg * 0.17, -1.0, 0.14]))
+            for i, tg in ((ua, tu), (la, tl)):
+                world[i] = tg * Rot.from_rotvec((tg.inv() * world[i]).as_rotvec() * (1 - arms_down))
+            kids = [i for i, n in enumerate(names) if n.startswith(S) and any(f in n for f in ("Hand", "Thumb", "Index", "Middle", "Ring", "Little"))]
+            turn = Rot.from_rotvec(np.array([0, sg * 0.5, 0]))  # palm toward the thigh
+            for i in kids:
+                world[i] = tl * turn * Rot.identity(len(fr))
     if upright < 1.0:  # a big stage bend is brought back toward standing: the trunk leans a fraction as far and the arms ride on it
         ci = names.index("upperChest")
         T = world[ci]
@@ -257,7 +286,7 @@ def add_clips(g, node_ids, names, parents, joints, clips, folder, stance=1.0):
         start, end, loop = c.get("start", 0.0), c.get("end"), False
         if c.get("loop"):
             end, loop = best_loop(bvh, start, *c["loop"]), True
-        q, t, time = retarget(bvh, names, parents, joints, start, end, c.get("fps", 30), loop, narrow=c.get("narrow", 0.0) * stance, plant=c.get("plant", False), stance=stance, upright=c.get("upright", 1.0))
+        q, t, time = retarget(bvh, names, parents, joints, start, end, c.get("fps", 30), loop, narrow=c.get("narrow", 0.0) * stance, plant=c.get("plant", False), stance=stance, upright=c.get("upright", 1.0), arms_down=c.get("armsDown", 0.0))
         ti = g.acc(time, minmax=True)
         samplers, channels = [], []
         moving = [i for i in range(len(names)) if names[i] in MAP or names[i].endswith(("Shoulder", "LowerArmTwist")) or names[i].startswith("hair") or any(f in names[i] for f in ("Index", "Middle", "Ring", "Little"))]

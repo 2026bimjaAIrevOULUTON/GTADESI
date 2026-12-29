@@ -92,6 +92,9 @@ class Dress:
         Zs = Z[ok]
         Zs = (np.roll(Zs, 1, 0) + 2 * Zs + np.roll(Zs, -1, 0)) / 4 if len(Zs) > 3 else Zs
         Zs[0], Zs[-1] = Z[ok][0], Z[ok][-1]
+        from scipy import ndimage
+        Zg = ndimage.gaussian_filter(Zs, (2.5, 5), mode="nearest")  # the fall is one soft span: no corner or point where it leaves the chest
+        Zs = Zg + max(0.0, float((Zs - Zg).max()))
         f = RegularGridInterpolator((xs[ok], ys), Zs, bounds_error=False, fill_value=None)
         z = f(q[:, [0, 1]])
         k = front * smoothstep(side + 0.03, side - 0.03, np.abs(q[:, 0]))
@@ -325,6 +328,8 @@ class Dress:
         q = self.loose.push(q, np.full(len(q), 0.004), 2)
         q = self.clear(q)
         q = self.hang(q, a, J(B, "chest")[2] + 0.03)
+        sd_ = np.abs(q[:, 0]) > 0.1  # at the sides, under the arm, the shirt stays outside the top worn under it
+        q[sd_] = self.clear(q[sd_], margin=0.007, it=4)
         q = C.smooth(q, t, 3, 0.4)
         if o.get("open"):
             w0, w1 = o["open"]
