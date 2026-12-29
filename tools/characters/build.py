@@ -472,7 +472,7 @@ class Builder:
         mocap = os.environ.get("CHAR_MOCAP")
         if mocap and Path(mocap).is_dir():
             import motion
-            self.clips = motion.add_clips(g, ids, names, parents, pos, self.spec.get("clips", motion.DEFAULT), mocap)
+            self.clips = motion.add_clips(g, ids, names, parents, pos, self.spec.get("clips", motion.DEFAULT), mocap, stance=self.spec.get("stance", 1.0))
         if os.environ.get("CHAR_LOD") == "walker":
             self.lighten(int(os.environ.get("CHAR_TRIS", 18000)))
         mn = list(B.morphs)
