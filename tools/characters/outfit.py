@@ -93,8 +93,8 @@ class Dress:
         Zs = (np.roll(Zs, 1, 0) + 2 * Zs + np.roll(Zs, -1, 0)) / 4 if len(Zs) > 3 else Zs
         Zs[0], Zs[-1] = Z[ok][0], Z[ok][-1]
         from scipy import ndimage
-        Zg = ndimage.gaussian_filter(Zs, (2.5, 5), mode="nearest")  # the fall is one soft span: no corner or point where it leaves the chest
-        Zs = Zg + max(0.0, float((Zs - Zg).max()))
+        Zg = ndimage.gaussian_filter(Zs, (1.5, 3), mode="nearest")  # the fall is one soft span: no corner or point where it leaves the chest
+        Zs = Zg + 0.6 * max(0.0, float((Zs - Zg).max()))
         f = RegularGridInterpolator((xs[ok], ys), Zs, bounds_error=False, fill_value=None)
         z = f(q[:, [0, 1]])
         k = front * smoothstep(side + 0.03, side - 0.03, np.abs(q[:, 0]))
