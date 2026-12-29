@@ -4,7 +4,7 @@
   "run": {"file": "09_01.bvh", "start": 0.2, "loop": [0.5, 0.9]},
   "sit": {"file": "14_30.bvh", "start": 1.0, "end": 5.0},
   "talk": {"plant": true, "narrow": 0.1, "file": "18_08.bvh", "start": 2.0, "end": 10.0},
-  "laugh": {"plant": true, "narrow": 0.1, "file": "79_70.bvh"},
+  "laugh": {"upright": 0.3, "start": 0.7, "plant": true, "narrow": 0.1, "file": "79_70.bvh"},
   "wave": {"plant": true, "narrow": 0.1, "file": "143_25.bvh"},
   "dance": {"file": "94_03.bvh", "start": 1.0, "end": 13.0}
 }

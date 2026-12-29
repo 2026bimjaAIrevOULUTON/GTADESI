@@ -44,12 +44,12 @@ class Dress:
                    smoothstep(0.66 * K, 0.72 * K, y) * smoothstep(0.92 * K, 0.85 * K, y) * smoothstep(0.11, 0.07, np.abs(x))]
         L = C.lap(self.tri, len(v))
         f = v.copy()
-        for w in regions:
+        for ri, w in enumerate(regions):
             g = f.copy()
             for _ in range(it):
                 g += (w * 0.6)[:, None] * (L @ g - g)
             r = ((v - g) * n).sum(1)[w > 0.5]
-            g += n * (np.percentile(np.maximum(r, 0), 97) * w)[:, None]  # sized back up so nothing pokes through
+            g += n * ((np.maximum(r, 0).max() + 0.001 if ri == 0 else np.percentile(np.maximum(r, 0), 97)) * w)[:, None]  # sized back up so nothing pokes through; over the chest that means past the highest point, so the form has no point at all
             f = g
         form = copy.copy(self.B)
         form.v = f

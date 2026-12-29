@@ -90,7 +90,7 @@ def align(a, b):
     return Rot.identity() if s < 1e-8 else Rot.from_rotvec(ax / s * np.arctan2(s, c))
 
 
-def retarget(bvh, names, parents, joints, start=0.0, end=None, fps=30, loop=False, travel=False, relax=0.0, head_up=0.22, narrow=0.0, plant=False, stance=1.0):
+def retarget(bvh, names, parents, joints, start=0.0, end=None, fps=30, loop=False, travel=False, relax=0.0, head_up=0.22, narrow=0.0, plant=False, stance=1.0, upright=1.0):
     """Local rotations (frames, bones, xyzw) and hips positions for one clip."""
     step = max(1, int(round(1 / fps / bvh.dt)))
     a = int(start / bvh.dt)
@@ -129,6 +129,22 @@ def retarget(bvh, names, parents, joints, start=0.0, end=None, fps=30, loop=Fals
                 if x in names:
                     world[names.index(x)] = Rot.from_rotvec(sway * [0, 1, 0]) * (up if "Leg" in x else Rot.identity())
         narrow = 0.0
+    if upright < 1.0:  # a big stage bend is brought back toward standing: the trunk leans a fraction as far and the arms ride on it
+        ci = names.index("upperChest")
+        T = world[ci]
+        Cc = Rot.from_rotvec(T.as_rotvec() * upright) * T.inv()
+        for i, n in enumerate(names):
+            if n in ("spine", "chest"):
+                world[i] = Rot.from_rotvec(world[i].as_rotvec() * upright)
+            elif not n.startswith("hair"):
+                j, under = i, False
+                while j >= 0:
+                    if j == ci:
+                        under = True
+                        break
+                    j = parents[j]
+                if under:
+                    world[i] = Cc * world[i]
     arms_in = 0.04 if (narrow or plant) else 0.0
     if narrow:  # standing clips: legs come in under the hips so the feet are close, as a person stands at rest
         for S, sg in (("left", 1), ("right", -1)):
@@ -241,7 +257,7 @@ def add_clips(g, node_ids, names, parents, joints, clips, folder, stance=1.0):
         start, end, loop = c.get("start", 0.0), c.get("end"), False
         if c.get("loop"):
             end, loop = best_loop(bvh, start, *c["loop"]), True
-        q, t, time = retarget(bvh, names, parents, joints, start, end, c.get("fps", 30), loop, narrow=c.get("narrow", 0.0) * stance, plant=c.get("plant", False), stance=stance)
+        q, t, time = retarget(bvh, names, parents, joints, start, end, c.get("fps", 30), loop, narrow=c.get("narrow", 0.0) * stance, plant=c.get("plant", False), stance=stance, upright=c.get("upright", 1.0))
         ti = g.acc(time, minmax=True)
         samplers, channels = [], []
         moving = [i for i in range(len(names)) if names[i] in MAP or names[i].endswith(("Shoulder", "LowerArmTwist")) or names[i].startswith("hair") or any(f in names[i] for f in ("Index", "Middle", "Ring", "Little"))]
