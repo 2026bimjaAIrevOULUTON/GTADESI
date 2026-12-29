@@ -194,8 +194,10 @@ class Dress:
         scoop = np.where(front, neck, neck + 0.02) + 3.2 * np.clip(ax - 0.045, 0, 0.1)
         strap = np.minimum(0.118 - ax, ax - 0.02 + 10 * (scoop - y > 0))
         arm = 0.128 + 0.25 * np.clip(1.25 - y, 0, 0.1) - ax
+        if o.get("sides"):  # a blouse closes up to the arm; no open side
+            arm = np.full(len(v), 1.0)
         s = np.minimum.reduce([y - lo, scoop - y, arm + 0.0 * strap])
-        s = np.where(self.arm > 0.5, -0.03, s)
+        s = np.where(self.arm > (0.35 if o.get("sides") else 0.5), -0.03, s)
         t, p = C.clip(self.tri, s, v)
         t, p = C.subdivide(t, p)
         q = C.smooth(p, t, 30, 0.6)  # cut on the smoothed dress form, so the cloth shows a soft shape and no detail of the body
@@ -212,11 +214,15 @@ class Dress:
         e = np.sort(wid[np.concatenate([t[:, [0, 1]], t[:, [1, 2]], t[:, [2, 0]]])], 1)
         ue, cnt = np.unique(e, axis=0, return_counts=True)
         onb = np.isin(wid, np.unique(ue[cnt == 1]))
+        if o.get("sides"):  # a blouse's hem is ironed with the rest, so the span runs clean to its lower edge
+            hemv = onb & (q[:, 1] <= lo * K + 0.03)
+            hemy = q[hemv, 1].copy()
+            onb &= q[:, 1] > lo * K + 0.03
         w[onb] = 0  # the cut edges stay where they are
         L = C.lap(t, len(q))
         from scipy.spatial import cKDTree
         bd = cKDTree(q[onb]).query(q)[0]
-        w = w * smoothstep(0.02, 0.055, bd)
+        w = w * (smoothstep(0.012, 0.03, bd) if o.get("sides") else smoothstep(0.02, 0.055, bd))
         edge = np.ones(len(q))
         edge[onb] = 0
         for _ in range(8):
@@ -263,6 +269,8 @@ class Dress:
             q[fr, 2] += (zs - q[fr, 2]) * w[fr]
             for _ in range(20):
                 q += (w * 0.5)[:, None] * (L @ q - q)
+        if o.get("sides"):
+            q[hemv, 1] = hemy  # the hem keeps its straight cut
         q += R.vertex_normals(q, t) * (0.006 * w)[:, None]
         near = bd < 0.05  # by the armholes and neck the skin is still there underneath: stay outside it
         if near.any():
@@ -463,6 +471,7 @@ class Dress:
         on[np.unique(self.tri)] = True
         bv = v[on & (self.arm < 0.1) & (v[:, 1] < wh + 0.08)]
         cz = J(B, "hips")[2]
+        hp0 = J(B, "leftUpperLeg")[1]
         na = 120
         th = np.linspace(0, 2 * np.pi, na, endpoint=False)  # 0 is the front
         ray = np.stack([np.sin(th), np.cos(th)], 1)
@@ -470,7 +479,10 @@ class Dress:
         rr = []
         for y in ys:
             yb = max(y, 0.16)  # the hem hangs from the ankles; feet show under it
-            pts = bv[np.abs(bv[:, 1] - yb) < 0.022][:, [0, 2]] - [0, cz]
+            pts = bv[np.abs(bv[:, 1] - yb) < (0.04 if wh - y < 0.05 else 0.022)][:, [0, 2]] - [0, cz]
+            # the body rests with its legs apart but stands with them together: measure the wrap round the standing legs
+            inn = max(0.0, hp0 - yb) * o.get("legsIn", 0.0)
+            pts[:, 0] -= np.sign(pts[:, 0]) * np.minimum(np.abs(pts[:, 0]) * 0.85, inn)
             hull = cv2.convexHull((pts * 1000).astype(np.float32))[:, 0].astype(np.float64) / 1000
             e0, e1 = hull, np.roll(hull, -1, 0)
             ed = e1 - e0
@@ -479,15 +491,16 @@ class Dress:
             tt = (e0[None, :, 0] * ed[None, :, 1] - e0[None, :, 1] * ed[None, :, 0]) / den
             uu = (e0[None, :, 0] * ray[:, None, 1] - e0[None, :, 1] * ray[:, None, 0]) / den
             tt = np.where((tt > 0) & (uu >= -1e-6) & (uu <= 1 + 1e-6), tt, np.inf).min(1)
-            r = np.where(np.isfinite(tt), tt, np.nanmedian(tt[np.isfinite(tt)])) + o.get("ease", 0.012) * np.interp(wh - y, [0, 0.03, 0.12], [0.6, 0.7, 1])
+            r = np.where(np.isfinite(tt), tt, np.nanmedian(tt[np.isfinite(tt)])) + o.get("ease", 0.012) * np.interp(wh - y, [0, 0.03, 0.12], [1.8, 1.4, 1])
             r = r + 0.012 * smoothstep(0.03, 0.2, wh - y)  # stands a little off the hips
+            r = r + o.get("backEase", 0.03) * smoothstep(0.02, 0.14, wh - y) * np.clip(-np.cos(th), 0, 1) ** 0.6  # and hangs loose behind: the wrap never outlines the body
             if rr:
                 r = np.maximum(r, rr[-1])  # cloth falls straight from the widest point; it never follows the legs in
             rr.append(r)
         Rr = np.array(rr)
         for _ in range(3):
             Rr = (np.roll(Rr, 1, 1) + 2 * Rr + np.roll(Rr, -1, 1)) / 4
-        for _ in range(2):
+        for _ in range(3):
             Rr[1:-1] = (Rr[:-2] + 2 * Rr[1:-1] + Rr[2:]) / 4
         d = (wh - ys)[:, None]
         front = np.exp(-((np.where(th > np.pi, th - 2 * np.pi, th) + 0.12) / 0.42) ** 2)[None]
